@@ -2957,7 +2957,8 @@ function progressSection(c) {
       if (old) old.replaceWith(...(fresh ? [fresh] : []));
       else if (fresh) sec.append(fresh);
     });
-    sec.replaceChildren(
+    // replaceChildren would print a missing part as the word "null", so drop the empty ones first.
+    sec.replaceChildren(...[
       el('h2', { text: 'Day-by-day progress' }),
       el('p', { class: 'help', text: 'Pick a day and note how the animal is going. Days with a note have a dot, and every note prints with the plan.' }),
       el('fieldset', { class: 'cal' }, [
@@ -2972,7 +2973,7 @@ function progressSection(c) {
       ]),
       el('div', { class: 'field progress-note' }, [el('label', { for: 'progress-note', text: `Notes for ${progressDate(date)}` }), box]),
       allNotes(false),
-    );
+    ].filter(Boolean));
     requestAnimationFrame(() => growBox(box));
     if (focus === 'prev' || focus === 'next') sec.querySelector(`.cal-nav.${focus}`).focus();
     else if (focus === 'day') (sec.querySelector('.cal-radio:checked') || box).focus();
