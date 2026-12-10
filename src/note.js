@@ -264,6 +264,7 @@ const AMEND_SECTIONS = `- For "sections", give only the sections you changed or 
 
 // How a care plan's JSON shows on screen, so a change to the title or the rehydration table lands in the right key.
 const CARE_AMEND_MAP = `- The plan's title on screen is "Care plan - " followed by "animal". To change the title, change "animal" (80 characters at most, without "Care plan -").
+- "history" is the rescue story (how and why it came into care). "vet_clinic" is the vet clinic for the medications; each medication's "vet" is "Y" (a vet prescribed it), "N" (not from a vet) or "". "progress" holds the carer's dated notes ({"date":"YYYY-MM-DD","note":""}): keep it exactly as it is unless the change is about those notes.
 - "rehydration" "table" holds the rehydration amounts on screen (mL), which the app works out from "weight_g" and "dehydration_pct" (Anne Fowler's protocol). A new weight goes in grams in BOTH "rehydration" "weight_g" and "feed_calc" "weight_g", with "table" set to null so the app works the amounts out again. If the person gives an amount of their own (for example "make the day 2 every 6 hours amount 5 mL"), change that figure in "table", keep that row consistent (total = 6 x every 4 hours = 4 x every 6 hours) and leave the other rows as they are. To go back to the protocol's amounts, set "table" to null. Never write fluid amounts in the steps.`;
 
 export function buildAmendPrompt(what, current, change) {
@@ -372,8 +373,8 @@ ${list}
 }
 
 /** Ask Claude for plain-English home-care instructions for a foster carer or adopter. */
-const CARE_SHAPE = `{"animal":"","case_number":"","species":"","kind":"domestic|wildlife","summary":"","photo_findings":[],
-"medications":[{"name":"","how":"","how_often":"","how_long":"","tip":""}],
+const CARE_SHAPE = `{"animal":"","case_number":"","species":"","kind":"domestic|wildlife","history":"","summary":"","photo_findings":[],
+"vet_clinic":"","medications":[{"name":"","how":"","how_often":"","how_long":"","vet":"Y|N|","tip":""}],
 "plan":[{"when":"","tasks":[]}],
 "housing":[],"feeding":[],"activity":[],"care":[],
 "daily_checks":[],"log_days":7,
@@ -418,8 +419,9 @@ Rules:
 - "sources": the ids of the sources you relied on, most important first. Only ids from the list; if unsure, leave one out. Never add notes or corrections after the JSON. If a section is not covered by any source, keep it brief and generic.
 - kind: "wildlife" for native or wild animals, otherwise "domestic".
 - SAY EACH THING ONCE. Every instruction belongs in exactly one section; no other section restates it, summarises it or refers back to it. Carers read this on a phone, so keep it short: one plain sentence per item, and aim for the whole plan to be readable in about two minutes.
+- history: the rescue story, only as said: where and how it was found, who brought it in and why it came into care, in one to three short plain sentences. Leave it empty if none of that was said; never guess it.
 - summary: at most two short sentences (after the thank-you, when one is asked for): what happened to the animal, and the goal of care. No instructions.
-- medications: ONLY medications the carer has to give: ones dispensed, prescribed or to be continued. A drug the vet says was "given", "administered" or "had" at the clinic (a one-off injection, for example) is not a carer medication: leave it out of medications and, if useful, mention it once in the summary. For each: plain name with what it is for in brackets; how to give it, how often and for how long, each as a short phrase. A tip only if it genuinely helps with giving that medication, and never one that repeats handling or other advice found elsewhere in the plan.
+- medications: ONLY medications the carer has to give: ones dispensed, prescribed or to be continued. A drug the vet says was "given", "administered" or "had" at the clinic (a one-off injection, for example) is not a carer medication: leave it out of medications and, if useful, mention it once in the summary. For each: plain name with what it is for in brackets; how to give it, how often and for how long, each as a short phrase. A tip only if it genuinely helps with giving that medication, and never one that repeats handling or other advice found elsewhere in the plan. vet: "Y" if a vet prescribed or dispensed it, "N" if it is not from a vet (an over-the-counter product, say), "" if not said. vet_clinic: the vet clinic named, only if said, otherwise "".
 - plan: ONLY what changes over time, such as a medication finishing, starting solid food, weaning steps or moving to a bigger enclosure. Name a medication only on the day it stops or starts, with no dosing instructions (those are in medications). Never repeat the daily routine (feeds, toileting, weighing, cleaning), anything already in housing or feeding (such as warming it up first, no food until it is warm and steady, or that refusing food at first is normal), or the release (it has its own section). Two to four periods at most, one or two short tasks each. Leave it empty if nothing changes over time.
 - housing: where and how to keep the animal (space, warmth, quiet, hygiene), at most 4 items.
 - feeding: a detailed feeding plan for THIS species, age or stage and weight, from the checked feeding guidance and reference sources, in up to 8 items, in this order where they apply: (1) what to feed, naming the milk formula and its stage or the diet, plus natural foods, browse or live food for this species; (2) how much: per feed and per day for this weight (when feed_calc gives the daily amount, the app shows a feed calculator, so say "the amount in the feed calculator" instead of repeating its numbers); (3) how many feeds and roughly when (for example "5 feeds, about 6 am, 10 am, 2 pm, 6 pm and 10 pm", including overnight feeds when the stage needs them); (4) how to give it (bottle and teat size, syringe, dish or hand-feeding; position, pace, and stopping if milk comes out of the nose); (5) preparing and warming it (mix fresh, about body temperature, throw out leftovers); (6) toileting after feeds when this stage needs stimulating; (7) water, only where this stage drinks water as the sources describe: offered in a dish, never syringed or forced (the one exception is a gaping nestling that is hand-fed, where the sources describe extra water dripped slowly at the beak tip; ducklings and other chicks that feed themselves drink from a dish only); (8) what to start offering next as it grows (browse, weaning foods, pellets) and the sign it's ready. Amounts only from the guidance, the feed calculator or the person; never invent one. All feeding detail lives here: no other section (plan, daily_checks, housing, care) repeats it; the day-by-day plan names only feeding changes, such as starting weaning.
@@ -1000,6 +1002,31 @@ export function checkedGroup(group, animalText) {
   return classes.has(GROUP_CLASS[group]) ? group : '';
 }
 
+/** "Y" (a vet prescribed it), "N" (not from a vet) or "" (not said), from Y/N, yes/no or true/false. */
+export function vetYN(v) {
+  if (v === true) return 'Y';
+  if (v === false) return 'N';
+  const t = String(v == null ? '' : v).trim().toLowerCase();
+  return /^(y|yes|true|vet)\b/.test(t) ? 'Y' : /^(n|no|false)\b/.test(t) ? 'N' : '';
+}
+/** The progress calendar's notes: one per day, oldest first, { date: "YYYY-MM-DD", note }. */
+export function progressNotes(list) {
+  const byDay = new Map();
+  for (const p of Array.isArray(list) ? list : []) {
+    const x = obj(p);
+    const date = String(x.date || '').slice(0, 10);
+    const note = str(x.note, 1000);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && note) byDay.set(date, note);
+  }
+  return [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-400).map(([date, note]) => ({ date, note }));
+}
+/** A progress date as it reads: "Thu 11 Dec 2026". */
+export function progressDate(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return Number.isNaN(dt.getTime()) ? String(iso) : dt.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export function normaliseCareSheet(raw, knownSources = null) {
   const r = obj(raw);
   const rel = obj(r.release);
@@ -1014,14 +1041,16 @@ export function normaliseCareSheet(raw, knownSources = null) {
     ...(planPhotos(r.photos).length ? { photos: planPhotos(r.photos) } : {}),
     species: str(r.species, 80),
     kind,
+    history: str(r.history, 1500),
     summary: str(r.summary, 1200),
     photo_findings: arr(r.photo_findings, 6),
+    vet_clinic: str(r.vet_clinic, 120),
     // Who prescribed the medicines, and when (a vet's Prescribe): shown to the carer above them and on printouts.
     ...(obj(r.prescribed).by ? { prescribed: { by: str(obj(r.prescribed).by, 80), at: Number(obj(r.prescribed).at) || 0 } } : {}),
     medications: (Array.isArray(r.medications) ? r.medications : [])
       .map((m) => {
         const x = obj(m);
-        return { name: str(x.name, 120), how: str(x.how, 300), how_often: str(x.how_often, 160), how_long: str(x.how_long, 120), tip: str(x.tip, 300) };
+        return { name: str(x.name, 120), how: str(x.how, 300), how_often: str(x.how_often, 160), how_long: str(x.how_long, 120), vet: vetYN(x.vet), tip: str(x.tip, 300) };
       })
       .filter((m) => m.name)
       .slice(0, 20),
@@ -1039,6 +1068,8 @@ export function normaliseCareSheet(raw, knownSources = null) {
       ? { before: arr(rel.before, 8), ready_when: arr(rel.ready_when, 8), target_weight: str(rel.target_weight, 160), how: arr(rel.how, 8), where: str(rel.where, 400) }
       : { before: [], ready_when: [], target_weight: '', how: [], where: '' },
     escalate: { vet: arr(esc.vet, 10), urgent: arr(esc.urgent, 10) },
+    // The carer's own dated notes (the progress calendar): kept with the plan and printed, never written by the AI.
+    ...(progressNotes(r.progress).length ? { progress: progressNotes(r.progress) } : {}),
     feed_calc: feedWithChart(r),
     rehydration: rehydrationOf(r.rehydration),
     species_group: checkedGroup(str(r.species_group, 30), [str(r.animal, 80), str(r.species, 80)].join(' ')),
@@ -1051,8 +1082,10 @@ export function normaliseCareSheet(raw, knownSources = null) {
 /** The parts of a care plan that can be edited as plain text: [key, label, hint]. One item per line. */
 export const PLAN_TEXT_PARTS = [
   ['animal', 'Title', 'The animal, as named at the top of the plan.'],
-  ['summary', 'Summary'],
-  ['medications', 'Medications', 'One row per medicine. Clear a row, or remove it, to take it off the plan.'],
+  ['history', 'History (rescue / reason for coming into care)', 'Where and how it was found, and why it came into care.'],
+  ['summary', 'Care summary'],
+  ['vet_clinic', 'Vet clinic', 'The vet clinic for the medications.'],
+  ['medications', 'Medications', 'One row per medicine. Vet: Y if a vet prescribed it, N if not. Clear a row, or remove it, to take it off the plan.'],
   ['rehydration.steps', 'Rehydration steps'],
   ['rehydration.table', 'Rehydration amounts (mL)', 'Change a figure to set your own (it’s marked as set by hand). Leave them as they are to keep the protocol’s amounts.'],
   ['plan', 'Day-by-day plan'],
@@ -1068,18 +1101,18 @@ export const PLAN_TEXT_PARTS = [
   ['escalate.vet', 'Contact the vet within a day if'],
   ['escalate.urgent', 'Get vet help straight away if'],
 ];
-const SINGLE = new Set(['animal', 'summary', 'release.where']);
+const SINGLE = new Set(['animal', 'history', 'summary', 'vet_clinic', 'release.where']);
 const partOf = (c, key) => key.split('.').reduce((o, k) => (o ? o[k] : undefined), c);
 const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 
 // Medicines as text: the name on its own line, then a labelled line for each detail.
-const MED_LABELS = [['how', 'How'], ['how_often', 'How often'], ['how_long', 'How long'], ['tip', 'Tip']];
-const medsToText = (meds) => (meds || []).map((m) => [`${m.name}:`, ...MED_LABELS.filter(([k]) => m[k]).map(([k, label]) => `${label}: ${m[k]}`)].join('\n')).join('\n');
+const MED_LABELS = [['how', 'How'], ['how_often', 'How often'], ['how_long', 'How long'], ['vet', 'Vet prescribed'], ['tip', 'Tip']];
+const medsToText = (meds) => (meds || []).map((m) => [`${m.name}:`, ...MED_LABELS.filter(([k]) => m[k]).map(([k, label]) => `${label}: ${k === 'vet' ? (m.vet === 'Y' ? 'Yes' : 'No') : m[k]}`)].join('\n')).join('\n');
 function textToMeds(text) {
   const out = [];
-  const blank = (name) => ({ name, how: '', how_often: '', how_long: '', tip: '' });
+  const blank = (name) => ({ name, how: '', how_often: '', how_long: '', vet: '', tip: '' });
   for (const l of lines(text)) {
-    const m = l.match(/^(how often|how long|how|tip)\s*:\s*(.*)$/i);
+    const m = l.match(/^(how often|how long|how|vet prescribed|tip)\s*:\s*(.*)$/i);
     if (!m) {
       out.push(blank(l.replace(/:\s*$/, '').trim())); // any other line starts the next medicine
       continue;
@@ -1179,12 +1212,14 @@ export function careSheetText(c, lookup = () => null) {
   L.push(c.kind === 'wildlife' ? `Care plan - ${c.animal || 'wildlife in care'}` : `Caring for ${c.animal || 'your animal'} at home`);
   if (c.kind === 'wildlife' && c.case_number) L.push(`${region().caseLabel}: ${c.case_number}`);
   L.push(careAiNote(c), '');
+  if (c.history) L.push('History', c.history, '');
   if (c.summary) L.push(c.summary, '');
   if (c.medications.length) {
     L.push(c.prescribed ? `Medications (prescribed by ${c.prescribed.by}: give exactly as below)` : 'Medications');
+    if (c.vet_clinic) L.push(`Vet clinic: ${c.vet_clinic}`);
     c.medications.forEach((m) => {
       // One readable line: later parts start lower case after a comma ("…by mouth, once a day, for 5 days").
-      L.push(`- ${m.name}: ${[m.how, m.how_often, m.how_long].filter(Boolean).map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x).replace(/\.$/, '')).join(', ')}`);
+      L.push(`- ${m.name}: ${[m.how, m.how_often, m.how_long].filter(Boolean).map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x).replace(/\.$/, '')).join(', ')}${m.vet === 'Y' ? ' (vet prescribed)' : m.vet === 'N' ? ' (not from a vet)' : ''}`);
       if (m.tip) L.push(`  Tip: ${m.tip}`);
     });
     L.push('');
@@ -1220,6 +1255,11 @@ export function careSheetText(c, lookup = () => null) {
       L.push(`${p.when}:`);
       p.tasks.forEach((t) => L.push(`- ${t}`));
     });
+    L.push('');
+  }
+  if (c.progress && c.progress.length) {
+    L.push('Day-by-day progress');
+    c.progress.forEach((p) => L.push(`${progressDate(p.date)}: ${p.note}`));
     L.push('');
   }
   section('Housing', c.housing);

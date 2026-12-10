@@ -1876,3 +1876,34 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
 /* Ready-made plans: find an animal. */
 .lib-find { margin: 4px 0 14px; }
 .lib-animal[hidden] { display: none; }
+
+/* History, care summary and day-by-day progress on the plan. */
+.history-sec textarea, .progress-sec textarea { min-height: 72px; font-size: 1rem; }
+.history-sec .help, .progress-sec > .help { margin: -4px 0 8px; }
+.vet-clinic { margin: 0 0 8px; }
+.med-vet { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; vertical-align: 1px; }
+.med-vet.yes { background: var(--accent-soft); color: var(--chip-ink); }
+.med-vet.no { background: var(--warn-soft); color: var(--warn); }
+.eg-meds td.eg-vet select { min-width: 64px; padding: 6px; }
+.cal { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 10px 8px; margin: 0 0 12px; max-width: 420px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cal-month { margin: 0; font-weight: 700; }
+.cal-nav { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.cal-nav:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-dow { text-align: center; font-size: 0.75rem; color: var(--muted); padding-bottom: 2px; }
+.cal-cell { position: relative; }
+.cal-radio { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cal-day { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cal-day:hover { background: var(--accent-soft); }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-day.has-note::after { content: ''; position: absolute; bottom: 6px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--leaf); }
+.cal-radio:checked + .cal-day { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cal-radio:checked + .cal-day.has-note::after { background: var(--accent-ink); }
+.cal-radio:focus-visible + .cal-day { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cal-today { margin-top: 6px; }
+.progress-all summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.progress-all ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.progress-all li { display: grid; gap: 2px; }
+.progress-all li span { white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .cal-day { transition: none; } }

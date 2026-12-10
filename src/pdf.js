@@ -89,13 +89,15 @@ export async function buildPdf(model, { preparedBy = '', date = new Date(), temp
   };
   const checkbox = (size = 8) => ({ width: size + 6, canvas: [{ type: 'rect', x: 0, y: 1.5, w: size, h: size, lineWidth: 0.8, lineColor: '#7A847A' }] });
   const check = (x) => ({ columns: [checkbox(), { text: String(x) }], margin: [4, 0, 0, 4] });
-  const table = ({ head, rows, widths }) => {
+  const table = ({ head, rows, widths, rowHeight = 0 }) => {
     const total = (widths || head.map(() => 1)).reduce((a, b) => a + b, 0);
     const w = (widths || head.map(() => 1)).map((x) => `${(x / total) * 100}%`);
     return {
       margin: [0, 2, 0, 6],
       table: {
         headerRows: 1,
+        // Rows to write in on the printout (twips in the model; points here).
+        ...(rowHeight ? { heights: (i) => (i === 0 ? 'auto' : rowHeight / 20) } : {}),
         keepWithHeaderRows: 1,
         dontBreakRows: true,
         widths: w,

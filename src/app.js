@@ -87,6 +87,8 @@ import {
   normaliseNote,
   normaliseResult,
   normaliseCareSheet,
+  progressNotes,
+  progressDate,
   rehydrationTable,
   caseNumberIn,
   MAX_PLAN_PHOTOS,
@@ -2112,7 +2114,12 @@ $('care-reset').addEventListener('click', () => {
 });
 
 // Edit plan: the plan as it reads, to change directly. Text boxes, one item per line; medicines and rehydration amounts as tables.
-const MED_COLS = [['name', 'Medication'], ['how', 'How'], ['how_often', 'How often'], ['how_long', 'How long'], ['tip', 'Tip']];
+const MED_COLS = [['name', 'Medication'], ['how', 'How'], ['how_often', 'How often'], ['how_long', 'How long'], ['vet', 'Vet (Y/N)'], ['tip', 'Tip']];
+const vetSelect = (value, label) => {
+  const box = el('select', { name: 'vet', 'aria-label': label }, [['', '-'], ['Y', 'Y'], ['N', 'N']].map(([v, t]) => el('option', { value: v, text: t })));
+  box.value = value === 'Y' || value === 'N' ? value : '';
+  return box;
+};
 const REHY_COLS = [['total_ml', 'Total'], ['every_4h_ml', 'Every 4 hours'], ['every_6h_ml', 'Every 6 hours']];
 const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const gridInput = (name, value, label, extra = {}) => el('input', { type: 'text', name, value: value == null ? '' : String(value), 'aria-label': label, autocomplete: 'off', ...extra });
@@ -2120,7 +2127,7 @@ const gridInput = (name, value, label, extra = {}) => el('input', { type: 'text'
 function medRow(m = {}) {
   const del = el('button', { type: 'button', class: 'eg-del', 'aria-label': `Remove ${m.name || 'this medicine'}`, title: 'Remove', onclick: (e) => e.currentTarget.closest('tr').remove() });
   del.innerHTML = X_ICON;
-  return el('tr', {}, [...MED_COLS.map(([k, label]) => el('td', { 'data-label': label }, [gridInput(k, m[k], label, { maxlength: k === 'name' || k === 'how_long' ? '120' : '300' })])), el('td', { class: 'eg-x' }, [del])]);
+  return el('tr', {}, [...MED_COLS.map(([k, label]) => el('td', { 'data-label': label, ...(k === 'vet' ? { class: 'eg-vet' } : {}) }, [k === 'vet' ? vetSelect(m.vet, `${m.name || 'Medicine'}: prescribed by a vet, Y or N`) : gridInput(k, m[k], label, { maxlength: k === 'name' || k === 'how_long' ? '120' : '300' })])), el('td', { class: 'eg-x' }, [del])]);
 }
 function medGrid(c) {
   const body = el('tbody', {}, (c.medications.length ? c.medications : [{}]).map(medRow));
@@ -2159,7 +2166,7 @@ function openTextEdit() {
         return el('div', { class: 'field', role: 'group', 'aria-labelledby': `${id}-label`, ...described }, [el('p', { class: 'eg-label', id: `${id}-label`, text: label }), hintEl, ...grid].filter(Boolean));
       }
       let box;
-      if (key === 'animal') box = el('input', { id, type: 'text', 'data-part': key, maxlength: '80', ...described });
+      if (key === 'animal' || key === 'vet_clinic') box = el('input', { id, type: 'text', 'data-part': key, maxlength: key === 'animal' ? '80' : '120', ...described });
       else {
         // Tall enough for the text as it wraps on a phone (about 40 characters a line), within reason.
         const rows = text[key].split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 1);
@@ -2181,7 +2188,7 @@ function editedSheet() {
   const meds = form.querySelector('.eg-meds');
   if (meds) {
     const rows = [...meds.tBodies[0].rows].map((tr) => Object.fromEntries(MED_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value.trim()])));
-    sheet = { ...sheet, medications: rows.filter((m) => MED_COLS.some(([k]) => m[k])) };
+    sheet = { ...sheet, medications: rows.filter((m) => MED_COLS.some(([k]) => k !== 'vet' && m[k])) };
   }
   const rehy = form.querySelector('.eg-rehy');
   if (rehy) sheet = setRehydrationRows(sheet, [...rehy.tBodies[0].rows].map((tr) => ({ day: Number(tr.dataset.day), ...Object.fromEntries(REHY_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value])) })));
@@ -2676,18 +2683,21 @@ function renderCare(c) {
   els.careSheet.replaceChildren(
     ...[
       el('p', { class: 'ai-check top', text: careAiNote(c) }),
-      c.summary ? el('p', { class: 'care-summary', text: c.summary }) : null,
+      // The order shelters file them, on screen and printed: history, normal ranges, care summary, medications, the plan, then progress.
+      historySection(c),
+      leaveIt(c) ? null : rangesSection(c.species_group, [c.animal, c.summary, c.title, careFrom === 'note' || careFrom === 'saved' ? '' : careFrom === 'library' ? (libraryPlan ? libraryPlan.text : '') : els.transcript.value].filter(Boolean).join(' ')),
+      c.summary ? el('section', { class: 'care-sec summary-sec' }, [el('h2', { text: 'Care summary' }), el('p', { class: 'care-summary', text: c.summary })]) : null,
       pigeonFact(`${c.animal} ${c.species} ${c.summary}`),
       birdFluSection(c),
       medsSection(c),
-      leaveIt(c) ? null : rangesSection(c.species_group, [c.animal, c.summary, c.title, careFrom === 'note' || careFrom === 'saved' ? '' : careFrom === 'library' ? (libraryPlan ? libraryPlan.text : '') : els.transcript.value].filter(Boolean).join(' ')),
       rehydrationSection(c.rehydration),
       c.plan.length
         ? el('section', { class: 'care-sec' }, [
-            el('h2', { text: 'Day-by-day plan' }),
+            el('h2', { text: 'Day-by-day care plan' }),
             el('ol', { class: 'timeline' }, c.plan.map((p) => el('li', {}, [el('strong', { text: p.when }), list(p.tasks)]))),
           ])
         : null,
+      progressSection(c),
       sec('Housing', c.housing),
       c.feeding.length
         ? el('section', { class: 'care-sec feeding' }, [
@@ -2821,6 +2831,154 @@ function keepPlanChange(sheet, done) {
   if (careFrom === 'library') return libraryChanged(sheet);
   if (careFrom !== 'saved') remember('care', { sheet, from: careFrom }, sheet.animal);
   if (updateSavedPlan(sheet)) toast(done);
+}
+
+// Typed straight into the plan (history, progress notes): kept as they type, without redrawing the plan. A ready-made
+// plan becomes their own version once they leave the box (that redraws, so it waits until then).
+function keepQuietly(sheet) {
+  if (careFrom === 'library') return;
+  careSheet = sheet;
+  if (careFrom === 'saved') updateSavedPlan(sheet);
+  else remember('care', { sheet, from: careFrom }, sheet.animal);
+}
+const growBox = (box) => {
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + 2}px`;
+};
+
+// History: the rescue story, typed or filled from the words. A window on screen; printed first.
+function historySection(c) {
+  if (c.kind !== 'wildlife') return null;
+  const box = el('textarea', { id: 'care-history', rows: '2', maxlength: '1500', 'aria-describedby': 'care-history-hint', placeholder: 'Where and how it was found, who brought it in, and why it came into care' });
+  box.value = c.history || '';
+  const withText = () => ({ ...careSheet, history: box.value.trim() });
+  let timer = 0;
+  box.addEventListener('input', () => {
+    growBox(box);
+    clearTimeout(timer);
+    timer = setTimeout(() => keepQuietly(withText()), 700);
+  });
+  box.addEventListener('change', () => {
+    clearTimeout(timer);
+    keepPlanChange(withText(), 'History saved.');
+  });
+  requestAnimationFrame(() => growBox(box));
+  return el('section', { class: 'care-sec history-sec' }, [
+    el('h2', {}, [el('label', { for: 'care-history', text: 'History' })]),
+    el('p', { class: 'help', id: 'care-history-hint', text: 'Rescue / reason for coming into care' }),
+    box,
+  ]);
+}
+
+// Day-by-day progress: a calendar to pick a day, with a note for that day. Days with a note are marked; the notes print
+// as a dated table. The day and month picked stay put while the plan redraws.
+let progressPick = null;
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function progressSection(c) {
+  if (c.kind !== 'wildlife' && !(c.progress && c.progress.length)) return null;
+  const today = isoDay(new Date());
+  if (!progressPick) progressPick = { date: today, month: today.slice(0, 7) };
+  const sec = el('section', { class: 'care-sec progress-sec' });
+  const notes = () => new Map((careSheet && careSheet.progress ? careSheet.progress : c.progress || []).map((p) => [p.date, p.note]));
+  const withNote = (date, text) => {
+    const list = [...notes()].filter(([d]) => d !== date).map(([d, note]) => ({ date: d, note }));
+    if (text.trim()) list.push({ date, note: text.trim() });
+    const progress = progressNotes(list);
+    const { progress: _, ...rest } = careSheet;
+    return progress.length ? { ...rest, progress } : rest;
+  };
+  // Every note, newest first; tap a date to open it.
+  const allNotes = (open) => {
+    const dated = [...notes()].reverse();
+    if (!dated.length) return null;
+    const box = el('details', { class: 'progress-all' }, [
+      el('summary', { text: `All progress notes (${dated.length})` }),
+      el('ul', {}, dated.map(([d, note]) => el('li', {}, [
+        el('button', { type: 'button', class: 'link', onclick: () => { progressPick = { date: d, month: d.slice(0, 7) }; draw('day'); } }, progressDate(d)),
+        el('span', { text: note }),
+      ]))),
+    ]);
+    box.open = Boolean(open);
+    return box;
+  };
+  const draw = (focus = '') => {
+    const have = notes();
+    const [y, m] = progressPick.month.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const lead = (first.getDay() + 6) % 7; // weeks start on Monday
+    const daysIn = new Date(y, m, 0).getDate();
+    const monthName = first.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+    const move = (by) => {
+      const d = new Date(y, m - 1 + by, 1);
+      progressPick.month = isoDay(d).slice(0, 7);
+      draw(by < 0 ? 'prev' : 'next');
+    };
+    const cells = [
+      ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => el('span', { class: 'cal-dow', 'aria-hidden': 'true', text: d })),
+      ...Array.from({ length: lead }, () => el('span', { class: 'cal-blank', 'aria-hidden': 'true' })),
+      ...Array.from({ length: daysIn }, (_, i) => {
+        const iso = isoDay(new Date(y, m - 1, i + 1));
+        const id = `cal-${iso}`;
+        const radio = el('input', { type: 'radio', name: 'progress-day', id, value: iso, class: 'cal-radio' });
+        radio.checked = iso === progressPick.date;
+        radio.addEventListener('change', () => {
+          progressPick.date = iso;
+          draw('day');
+        });
+        const label = el('label', {
+          for: id,
+          class: `cal-day${iso === today ? ' today' : ''}${have.has(iso) ? ' has-note' : ''}`,
+          'aria-label': `${progressDate(iso)}${have.has(iso) ? ', has a note' : ''}${iso === today ? ', today' : ''}`,
+        }, [el('span', { text: String(i + 1) })]);
+        return el('span', { class: 'cal-cell' }, [radio, label]);
+      }),
+    ];
+    const box = el('textarea', { id: 'progress-note', rows: '3', maxlength: '1000', placeholder: 'What happened today: weight, eating, droppings, behaviour, treatment, milestones' });
+    box.value = have.get(progressPick.date) || '';
+    const date = progressPick.date;
+    let timer = 0;
+    box.addEventListener('input', () => {
+      growBox(box);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        keepQuietly(withNote(date, box.value));
+        const dot = sec.querySelector(`label[for="cal-${date}"]`);
+        if (dot) dot.classList.toggle('has-note', Boolean(box.value.trim()));
+      }, 700);
+    });
+    box.addEventListener('change', () => {
+      clearTimeout(timer);
+      keepPlanChange(withNote(date, box.value), box.value.trim() ? 'Progress note saved.' : 'Progress note removed.');
+      // Mark the day and refresh the list without redrawing the calendar, so a tap on another day still lands.
+      const dot = sec.querySelector(`label[for="cal-${date}"]`);
+      if (dot) dot.classList.toggle('has-note', Boolean(box.value.trim()));
+      const old = sec.querySelector('.progress-all');
+      const fresh = allNotes(old && old.open);
+      if (old) old.replaceWith(...(fresh ? [fresh] : []));
+      else if (fresh) sec.append(fresh);
+    });
+    sec.replaceChildren(
+      el('h2', { text: 'Day-by-day progress' }),
+      el('p', { class: 'help', text: 'Pick a day and note how the animal is going. Days with a note have a dot, and every note prints with the plan.' }),
+      el('fieldset', { class: 'cal' }, [
+        el('legend', { class: 'sr-only', text: `Pick a day in ${monthName}` }),
+        el('div', { class: 'cal-head' }, [
+          el('button', { type: 'button', class: 'cal-nav prev', 'aria-label': 'Previous month', onclick: () => move(-1) }, '‹'),
+          el('p', { class: 'cal-month', 'aria-live': 'polite', text: monthName }),
+          el('button', { type: 'button', class: 'cal-nav next', 'aria-label': 'Next month', onclick: () => move(1) }, '›'),
+        ]),
+        el('div', { class: 'cal-grid' }, cells),
+        progressPick.date !== today ? el('button', { type: 'button', class: 'link cal-today', onclick: () => { progressPick = { date: today, month: today.slice(0, 7) }; draw('day'); } }, 'Go to today') : null,
+      ]),
+      el('div', { class: 'field progress-note' }, [el('label', { for: 'progress-note', text: `Notes for ${progressDate(date)}` }), box]),
+      allNotes(false),
+    );
+    requestAnimationFrame(() => growBox(box));
+    if (focus === 'prev' || focus === 'next') sec.querySelector(`.cal-nav.${focus}`).focus();
+    else if (focus === 'day') (sec.querySelector('.cal-radio:checked') || box).focus();
+  };
+  draw();
+  return sec;
 }
 
 // Photos on the plan: kept with it (on this device) and printed in the Word printout. Not sent in links or to the AI.
@@ -4480,12 +4638,13 @@ function medText(m) {
 function medsSection(c) {
   // Ready-made plans and "leave it where it is" plans have no medicines to sort out; the live site lists them only.
   if (!__MEDS__ || careFrom === 'library' || leaveIt(c)) {
-    return c.medications.length ? el('section', { class: 'care-sec' }, [el('h2', { text: 'Medications' }), el('ul', { class: 'meds' }, c.medications.map(medItem))]) : null;
+    return c.medications.length ? el('section', { class: 'care-sec' }, [el('h2', { text: 'Medications' }), vetClinicLine(c), el('ul', { class: 'meds' }, c.medications.map(medItem))]) : null;
   }
   const vet = actingVet();
   const remote = savedEntry() && savedEntry().remote;
   const parts = [el('h2', { text: 'Medications' })];
   if (c.prescribed && c.medications.length) parts.push(el('p', { class: 'meds-by', text: prescribedLine(c) }));
+  if (c.medications.length && c.vet_clinic) parts.push(vetClinicLine(c));
   if (c.medications.length) parts.push(el('ul', { class: 'meds' }, c.medications.map(medItem)));
   else if (!vet) parts.push(el('p', { class: 'meds-none', text: 'No medications in this plan. Only give medicines a vet has prescribed for this animal.' }));
   if (vet) parts.push(prescribeBox(c));
@@ -4497,6 +4656,9 @@ function medsSection(c) {
   }
   return el('section', { class: 'care-sec meds-sec' }, parts);
 }
+function vetClinicLine(c) {
+  return c.vet_clinic ? el('p', { class: 'vet-clinic' }, [el('strong', { text: 'Vet clinic: ' }), c.vet_clinic]) : null;
+}
 function prescribedLine(c) {
   const when = c.prescribed.at ? ` on ${new Date(c.prescribed.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
   return `Prescribed by ${c.prescribed.by}${when}. Give each one exactly as below.`;
@@ -4504,6 +4666,7 @@ function prescribedLine(c) {
 function medItem(m) {
   return el('li', {}, [
     el('strong', { text: m.name }),
+    m.vet ? el('span', { class: `med-vet ${m.vet === 'Y' ? 'yes' : 'no'}`, text: m.vet === 'Y' ? 'Vet prescribed' : 'Not from a vet' }) : null,
     el('span', { class: 'care-how', text: medLine(m) }),
     m.tip ? el('span', { class: 'care-tip', text: `Tip: ${m.tip}` }) : null,
   ]);

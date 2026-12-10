@@ -1,7 +1,7 @@
 // Word printouts in Bunurong Wildlife Care branding: logo and shelter details in the header,
 // olive section headings, tables for registers, due dates and tick sheets, motto and page numbers in the footer.
 import {
-  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Header, ImageRun, LevelFormat, Packer, PageNumber,
+  AlignmentType, BorderStyle, Document, HeightRule, ExternalHyperlink, Footer, Header, ImageRun, LevelFormat, Packer, PageNumber,
   Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
 } from 'docx';
 import JSZip from 'jszip';
@@ -114,7 +114,7 @@ function cell(text, { head = false, width, shade } = {}) {
   });
 }
 
-function table(head, rows, widths) {
+function table(head, rows, widths, rowHeight = 0) {
   const w = widths || head.map(() => Math.floor(PAGE_W / head.length));
   const border = { style: BorderStyle.SINGLE, size: 4, color: LINE };
   return new Table({
@@ -124,7 +124,7 @@ function table(head, rows, widths) {
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows: [
       new TableRow({ tableHeader: true, children: head.map((h, i) => cell(h, { head: true, width: w[i] })) }),
-      ...rows.map((r, ri) => new TableRow({ cantSplit: true, children: r.map((c, i) => cell(c, { width: w[i], shade: ri % 2 ? 'F7F8F3' : undefined })) })),
+      ...rows.map((r, ri) => new TableRow({ cantSplit: true, ...(rowHeight ? { height: { value: rowHeight, rule: HeightRule.ATLEAST } } : {}), children: r.map((c, i) => cell(c, { width: w[i], shade: ri % 2 ? 'F7F8F3' : undefined })) })),
     ],
   });
 }
@@ -269,7 +269,7 @@ export async function buildWord(model, { preparedBy = '', date = new Date(), tem
     if (b.text) String(b.text).split(/\n+/).forEach((t) => body.push(b.table ? new Paragraph({ indent: IN, keepNext: true, keepLines: true, spacing: { after: 120, line: 312 }, children: [run(t)] }) : para(t)));
     if (b.items && !b.itemsAfter) b.items.forEach((t) => body.push(itemPara(t)));
     if (b.checks) b.checks.forEach((t) => body.push(check(t)));
-    if (b.table) body.push(table(b.table.head, b.table.rows, b.table.widths), new Paragraph({ spacing: { after: 60 }, children: [] }));
+    if (b.table) body.push(table(b.table.head, b.table.rows, b.table.widths, b.table.rowHeight), new Paragraph({ spacing: { after: 60 }, children: [] }));
     if (b.items && b.itemsAfter) b.items.forEach((t) => body.push(itemPara(t)));
     if (b.labels) b.labels.forEach((l) => body.push(medLabel(l), new Paragraph({ spacing: { after: 120 }, children: [] })));
     // One line per part of a note (each medicine's tip, say), not one run-on paragraph.

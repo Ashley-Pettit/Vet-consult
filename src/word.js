@@ -1,6 +1,6 @@
 // What goes into each Word printout (plain data, no Word library), so the app can prepare a printout without loading
 // the Word library. The library itself (word-docx.js) loads only when someone actually asks for a Word file.
-import { dueLabel, formatDate, NOT_RECORDED, rehydrationTable, rehydrationNote, rehydrationIntro, mlCell, careAiNote, feedAmounts } from './note.js';
+import { dueLabel, formatDate, NOT_RECORDED, rehydrationTable, rehydrationNote, rehydrationIntro, mlCell, careAiNote, feedAmounts, progressDate } from './note.js';
 import { chartByKey } from './feeding.js';
 import { rangesFor, rangesForAnimal } from './species-ranges.js';
 import { region } from './region.js';
@@ -98,14 +98,37 @@ function feedBlocks(f) {
 }
 
 export function careModel(c, lookup, photos = [], video = null) {
-  const meds = c.medications.map((m) => [m.name, m.how, m.how_often, m.how_long]);
+  const wild = c.kind === 'wildlife';
+  const blankRows = (n, cols) => Array.from({ length: n }, () => Array(cols).fill(''));
+  // Medicines with a Vet (Y/N) column; a printed wildlife plan keeps the table, with rows to write in, even when empty.
+  const meds = c.medications.map((m) => [m.name, m.how, m.how_often, m.how_long, m.vet === 'Y' ? 'Y' : m.vet === 'N' ? 'N' : '']);
+  const medsBlock = meds.length || wild
+    ? [{
+        heading: c.prescribed ? `Medications: prescribed by ${c.prescribed.by}` : 'Medications',
+        text: `Vet clinic: ${c.vet_clinic || '______________________________'}`,
+        table: { head: ['Medication', 'How', 'How often', 'How long', 'Vet (Y/N)'], rows: meds.length ? meds : blankRows(3, 5), widths: [2300, 2300, 2000, 2000, PAGE_W - 8600], ...(meds.length ? {} : { rowHeight: 520 }) },
+        note: c.medications.map((m) => (m.tip ? `${m.name}: ${m.tip}` : '')).filter(Boolean).join('\n') || undefined,
+      }]
+    : [];
+  // The carer's dated notes, with empty rows to write more on the printout.
+  const progress = (c.progress || []).map((p) => [progressDate(p.date), p.note]);
+  const progressBlock = wild || progress.length
+    ? [{ heading: 'Day-by-day progress', table: { head: ['Date', 'Progress notes'], rows: [...progress, ...blankRows(Math.max(3, 7 - progress.length), 2)], widths: [2300, PAGE_W - 2300], rowHeight: 520 } }]
+    : [];
   const blocks = [
-    { heading: 'Summary', text: c.summary, tone: 'summary' },
-    ...(meds.length ? [{ heading: c.prescribed ? `Medications: prescribed by ${c.prescribed.by}` : 'Medications', table: { head: ['Medication', 'How', 'How often', 'How long'], rows: meds, widths: [2600, 2600, 2400, PAGE_W - 7600] }, note: c.medications.map((m) => (m.tip ? `${m.name}: ${m.tip}` : '')).filter(Boolean).join('\n') || undefined }] : []),
+    // The order shelters file them: history, normal ranges, care summary, medications, the plan, then progress.
+    ...(wild
+      ? [c.history
+          ? { heading: 'History', text: c.history }
+          : { heading: 'History', table: { head: ['Rescue / reason for coming into care'], rows: blankRows(3, 1), widths: [PAGE_W], rowHeight: 520 } }]
+      : []),
     ...((Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length ? [] : rangesBlocks(c.species_group, [c.animal, c.summary].filter(Boolean).join(' '))),
+    { heading: 'Care summary', text: c.summary, tone: 'summary' },
+    ...medsBlock,
     ...rehydrationBlocks(c.rehydration),
     // The day-by-day plan as one table, rather than a scatter of small headed sections.
-    ...(c.plan.length ? [{ heading: 'Day-by-day plan', table: { head: ['When', 'What to do'], rows: c.plan.map((p) => [p.when, p.tasks.length > 1 ? p.tasks.map((x) => `•  ${x}`).join('\n') : p.tasks.join('')]), widths: [2700, PAGE_W - 2700] } }] : []),
+    ...(c.plan.length ? [{ heading: 'Day-by-day care plan', table: { head: ['When', 'What to do'], rows: c.plan.map((p) => [p.when, p.tasks.length > 1 ? p.tasks.map((x) => `•  ${x}`).join('\n') : p.tasks.join('')]), widths: [2700, PAGE_W - 2700] } }] : []),
+    ...progressBlock,
     { heading: 'Housing', items: c.housing },
     { heading: 'Feeding', items: c.feeding },
     ...feedBlocks(c.feed_calc),
