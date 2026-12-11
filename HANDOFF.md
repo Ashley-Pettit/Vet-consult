@@ -130,6 +130,14 @@ To check a new setup, submit a clearly labelled fictional observation and confir
 - **Startup order gotcha:** a refresh can redraw a care plan before the later parts of `app.js` have run, so helpers used by `renderCare`/`renderEndorse` must be function declarations, not `const` arrows (twice now: `savedEntry`, `medLine`). `tests/e2e/refresh.spec.js` catches it.
 - **Test vet (beta only, NEVER live):** Settings > Admin > "Test vet account (beta only)". The toggle is compiled only into the beta build (`__BETA__`, from `CHANNEL=beta`); live and the Claude artifact don't contain it. The worker's `/auth/test` needs `TEST_VET = "on"`. Everything it makes says TEST (name, reg TEST-0000, script numbers TEST-…, a red "not a valid prescription" banner). Don't remove those markings or add the toggle to live builds.
 
+## Department records (Plans → Records)
+
+- **What:** one row per animal in the layout of Bunurong's own record sheet (`BWC_2026 Records`, columns A to T), with the Victorian Department's codes (DEECA lookup tables) worked out from the names. Kept on the device only (`css.records` in localStorage); nothing goes to the proxy.
+- **Where:** `src/records.js` (codes, checks, filling a record from a plan or intake record, Excel read and write, the paper form), `src/records-ui.js` (screen and editor), `src/records-data.js` (the code lists, taken from the lookup tables cached in Linda's workbook, December 2026), `src/records-form.js` (Linda's Department paper form, Word, as base64). All load only when Records opens.
+- **In:** Import Excel (her workbook; codes are recalculated, so the broken link to her old lookup file doesn't matter), Add animal, or **Add to Department records** on a wildlife care plan or an intake record. Values read from the words are listed in the editor for checking; postcodes come from a 4-digit number or a short list of Bass Coast and South Gippsland places.
+- **Out:** Excel (her layout, live VLOOKUP code columns with cached results, dropdowns, a To finish tab and the lookup tables inside), Paper form (her Word form filled in, for the shown records), Copy rows (tab-separated A to T for pasting into her sheet).
+- **Version:** Settings → Admin shows the commit the build came from (`__BUILD__`, set in `scripts/build.mjs`).
+
 ## Ready-made plans (plan library)
 
 - **What:** the book button in the header opens 30 standard care plans for 11 common Victorian natives (wombat, koala, Pacific black duck, eastern grey kangaroo, ringtail and brushtail possums, echidna, grey-headed flying-fox, magpie, tawny frogmouth, blue-tongue lizard), 2 to 4 per animal by stage and weight. They open instantly with no AI call.

@@ -1945,7 +1945,7 @@ async function openLibrary() {
   $('library-title').focus();
 }
 // Plans: Saved, Recent and Ready-made, one slider.
-const LIB_TABS = { saved: 'saved-plans', recent: 'recent-plans', ready: 'ready-plans' };
+const LIB_TABS = { saved: 'saved-plans', recent: 'recent-plans', ready: 'ready-plans', records: 'records-pane' };
 function showLibTab(name) {
   for (const [k, pane] of Object.entries(LIB_TABS)) {
     const tab = $(`lib-tab-${k}`);
@@ -1953,7 +1953,35 @@ function showLibTab(name) {
     tab.tabIndex = k === name ? 0 : -1;
     $(pane).hidden = k !== name;
   }
+  if (name === 'records') loadRecordsUi().then((m) => m.renderRecords(), () => toast('Couldn’t open the records. Check your connection and try again.'));
 }
+
+// Which build this is (the commit), in Settings > Admin, to check a phone has the latest version.
+$('build-id').textContent = __BUILD__ ? `Version ${__BUILD__}` : '';
+
+/* ---------------- Department records ---------------- */
+
+// One row per animal with the Department's codes, kept on this device (src/records.js, src/records-ui.js).
+// The screen and its species list load the first time Records is opened.
+let recordsUi = null;
+async function loadRecordsUi() {
+  recordsUi ||= import('./records-ui.js').catch((e) => {
+    recordsUi = null;
+    throw e;
+  });
+  const m = await recordsUi;
+  m.setupRecords({ toast, deliver: deliverWord, copyText });
+  return m;
+}
+async function addToRecords(source) {
+  try {
+    (await loadRecordsUi()).addFromPlan(source);
+  } catch {
+    toast('Couldn’t open the records. Check your connection and try again.');
+  }
+}
+$('rec-add-care').addEventListener('click', () => careSheet && addToRecords({ sheet: careSheet }));
+$('rec-add-doc').addEventListener('click', () => currentDoc && addToRecords({ doc: currentDoc.d }));
 for (const k of Object.keys(LIB_TABS)) $(`lib-tab-${k}`).addEventListener('click', () => showLibTab(k));
 function openLibraryPlan(id) {
   const e = libraryEntry(id);
@@ -2762,6 +2790,8 @@ function showCare(sheet, from, info = '', keepSaved = false) {
 
   $('care-reset').hidden = !(libraryPlan && store.loadLibraryEdits()[libraryPlan.id]);
   renderMakeNext($('make-next-care'), from === 'record' ? 'carer' : null);
+  // A wildlife plan for a real animal can start its Department record (ready-made plans are for no animal in particular).
+  $('rec-from-care').hidden = sheet.kind !== 'wildlife' || from === 'library';
   if (from === 'record') madeFrom.carer = { text: els.transcript.value, sheet, info };
   renderCare(sheet);
   renderEndorse(sheet);
@@ -3202,6 +3232,7 @@ function showDoc(d, kind, info = '') {
   }
   currentDoc = { d, kind };
   renderMakeNext($('make-next-doc'), kind);
+  $('rec-from-doc').hidden = kind !== 'intake';
   renderCageBox(kind, d);
   // "For the vet" and the MOP plan lead with a ready-to-send text message.
   const textSec = TEXT_HEADING[kind] ? d.sections.find((x) => TEXT_HEADING[kind].test(x.heading)) : null;

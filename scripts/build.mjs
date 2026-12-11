@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
 const out = root + 'dist/';
@@ -11,11 +12,16 @@ rmSync(art, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 mkdirSync(art, { recursive: true });
 
+// The commit being built, shown in Settings > Admin so anyone can check which version they're on.
+let commit = '';
+try {
+  commit = execSync('git rev-parse --short=7 HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+} catch {}
 const common = { bundle: true, minify: true, target: ['es2020', 'safari14'], legalComments: 'none', logLevel: 'warning' };
 // __MEDS__: the prescribing and medicines tools (vet sign in, Ask a vet, Prescribe). On everywhere since 30 October
 // 2026; set it to 'false' for a build to hide them again (elements marked data-meds, and the checks in app.js).
 // Code splitting: the Word library becomes its own file, fetched only when someone asks for a Word printout.
-await build({ ...common, entryPoints: [root + 'src/app.js'], outdir: out, format: 'esm', splitting: true, entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]', define: { __NO_PDF__: 'false', __BETA__: process.env.CHANNEL === 'beta' ? 'true' : 'false', __MEDS__: 'true' } });
+await build({ ...common, entryPoints: [root + 'src/app.js'], outdir: out, format: 'esm', splitting: true, entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]', define: { __NO_PDF__: 'false', __BETA__: process.env.CHANNEL === 'beta' ? 'true' : 'false', __MEDS__: 'true', __BUILD__: JSON.stringify(commit) } });
 await build({ ...common, entryPoints: [root + 'src/app.css'], outfile: out + 'app.css' });
 cpSync(root + 'public', out, { recursive: true });
 
@@ -55,7 +61,7 @@ const safeJs = (code) =>
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, (c) => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0'));
 
 // Single-file artifact build: inline everything, no CSP meta, no manifest/service worker.
-const iife = await build({ ...common, entryPoints: [root + 'src/app.js'], format: 'iife', write: false, define: { __NO_PDF__: 'true', __BETA__: 'false', __MEDS__: 'true' } });
+const iife = await build({ ...common, entryPoints: [root + 'src/app.js'], format: 'iife', write: false, define: { __NO_PDF__: 'true', __BETA__: 'false', __MEDS__: 'true', __BUILD__: JSON.stringify(commit) } });
 const body = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script[\s\S]*?<\/script>/, '');
 const artifact =
   `<title>Wildlife Welfare Companion</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n<style>${css}` +

@@ -184,6 +184,14 @@ export const store = {
   saveShelter(v) {
     write(local, 'css.shelter', { name: String(v.name || '').slice(0, 120), address: String(v.address || '').slice(0, 200), phone: String(v.phone || '').slice(0, 40) });
   },
+  /** Department records (one per animal in care), kept on this device. */
+  loadRecords() {
+    const list = read(local, 'css.records', []);
+    return Array.isArray(list) ? list.filter((r) => r && typeof r === 'object') : [];
+  },
+  saveRecords(list) {
+    return write(local, 'css.records', list);
+  },
   loadSaved() {
     const v = read(local, SAVED, []);
     return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && x.id && (x.sheet || (x.doc && x.doc.d))) : [];

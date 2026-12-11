@@ -308,6 +308,7 @@
       <button type="button" class="fb-btn" data-vote="down" aria-label="No, not helpful"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13V4h3v9z"/><path d="M17 13l-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17"/></svg></button>
     </div>
     <section class="make-next" id="make-next-care" aria-label="Make something else from this" hidden></section>
+    <div class="rec-from" id="rec-from-care" hidden><button type="button" class="btn ghost small" id="rec-add-care">Add to Department records</button></div>
     <div class="library-admin" id="library-admin" hidden>
       <button type="button" class="btn ghost" id="care-edit">Edit text</button>
       <button type="button" class="link" id="care-reset" hidden>Reset to original</button>
@@ -334,6 +335,7 @@
       <button type="button" role="tab" class="set-tab" id="lib-tab-saved" aria-controls="saved-plans" aria-selected="false">Saved</button>
       <button type="button" role="tab" class="set-tab" id="lib-tab-recent" aria-controls="recent-plans" aria-selected="false">Recent</button>
       <button type="button" role="tab" class="set-tab" id="lib-tab-ready" aria-controls="ready-plans" aria-selected="true">Ready-made</button>
+      <button type="button" role="tab" class="set-tab" id="lib-tab-records" aria-controls="records-pane" aria-selected="false">Records</button>
     </div>
     <section id="saved-plans" class="lib-saved" role="tabpanel" aria-labelledby="lib-tab-saved" hidden>
       <ul id="saved-list" class="saved-list"></ul>
@@ -352,6 +354,27 @@
       </div>
       <p class="muted lib-empty" id="lib-none" hidden>No ready-made plan for that yet. Make one from the home screen by saying what the animal is.</p>
       <div id="library-list" class="library"></div>
+    </section>
+    <section id="records-pane" class="rec-pane" role="tabpanel" aria-labelledby="lib-tab-records" hidden>
+      <h2 class="rec-h">Department records</h2>
+      <p class="help">One row per animal, with the Department’s codes filled in. Kept on this device only.</p>
+      <p class="rec-sum" id="rec-sum" role="status"></p>
+      <div class="rec-acts">
+        <button type="button" class="btn primary small" id="rec-add">Add animal</button>
+        <button type="button" class="btn ghost small" id="rec-xlsx"><span class="rec-lbl">Excel</span></button>
+        <button type="button" class="btn ghost small" id="rec-form"><span class="rec-lbl">Paper form</span><span id="rec-form-n"></span></button>
+        <button type="button" class="btn ghost small" id="rec-copy"><span class="rec-lbl">Copy rows</span><span id="rec-copy-n"></span></button>
+        <button type="button" class="btn ghost small" id="rec-import"><span class="rec-lbl">Import Excel</span></button>
+        <input type="file" id="rec-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </div>
+      <div class="field rec-find">
+        <label for="rec-find">Find</label>
+        <input id="rec-find" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Name, care number, case number or postcode">
+      </div>
+      <div class="rec-filter" id="rec-filter" role="group" aria-label="Show"></div>
+      <ul class="rec-list" id="rec-list"></ul>
+      <p class="muted lib-empty" id="rec-empty">No records yet. Tap <b>Add animal</b>, use <b>Add to Department records</b> on a care plan or intake record, or bring in your records sheet with <b>Import Excel</b>.</p>
+      <p class="muted lib-empty" id="rec-none" hidden>Nothing matches. Try All or clear the Find box.</p>
     </section>
   </section>
 
@@ -470,6 +493,7 @@
       <button type="button" class="fb-btn" data-vote="down" aria-label="No, not helpful"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13V4h3v9z"/><path d="M17 13l-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17"/></svg></button>
     </div>
     <section class="make-next" id="make-next-doc" aria-label="Make something else from this" hidden></section>
+    <div class="rec-from" id="rec-from-doc" hidden><button type="button" class="btn ghost small" id="rec-add-doc">Add to Department records</button></div>
     <button type="button" class="btn ghost word-btn" id="word-doc"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14l3 3 3-3"/></svg>Word printout</button>
     <div class="actions">
       <button type="button" class="btn ghost" id="doc-new">Edit</button>
@@ -491,6 +515,46 @@
     <p class="charity">Bunurong Wildlife Care Inc. Wildlife Shelter 15147751. Registered Charity.</p>
   </footer>
 </main>
+
+<dialog id="rec-dlg" class="rec-dlg" aria-labelledby="rec-dlg-title">
+  <form id="rec-dlg-form" method="dialog" novalidate>
+    <h2 id="rec-dlg-title">Department record</h2>
+    <p class="banner" id="rec-dlg-note" data-tone="warn" hidden></p>
+    <div class="rec-grid">
+      <div class="field"><label for="rec-care">Care no.</label><input id="rec-care" name="rec-care" type="text" maxlength="30" autocomplete="off"></div>
+      <div class="field"><label for="rec-rescue">Rescue</label><input id="rec-rescue" name="rec-rescue" type="text" maxlength="200" autocomplete="off" placeholder="e.g. R"></div>
+    </div>
+    <div class="field">
+      <label for="rec-common">Common name</label>
+      <input id="rec-common" name="rec-common" type="text" list="rec-species" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Start typing, for example Common Wombat">
+      <p class="help rec-code" id="rec-code-common"></p>
+    </div>
+    <datalist id="rec-species"></datalist>
+    <div class="rec-grid">
+      <div class="field"><label for="rec-dateIn">Date in</label><input id="rec-dateIn" name="rec-dateIn" type="date"></div>
+      <div class="field"><label for="rec-sex">Sex</label><select id="rec-sex" name="rec-sex"><option value="">Not known</option><option value="F">F</option><option value="M">M</option></select></div>
+    </div>
+    <div class="field"><label for="rec-age">Age</label><select id="rec-age" name="rec-age"></select><p class="help rec-code" id="rec-code-age"></p></div>
+    <div class="field"><label for="rec-injury">Injury</label><select id="rec-injury" name="rec-injury"></select><p class="help rec-code" id="rec-code-injury"></p></div>
+    <div class="field"><label for="rec-cause">Cause</label><select id="rec-cause" name="rec-cause"></select><p class="help rec-code" id="rec-code-cause"></p></div>
+    <div class="field"><label for="rec-found">Found (postcode)</label><input id="rec-found" name="rec-found" type="text" inputmode="numeric" maxlength="40" autocomplete="off"></div>
+    <div class="rec-grid">
+      <div class="field"><label for="rec-dateOut">Date out</label><input id="rec-dateOut" name="rec-dateOut" type="date"></div>
+      <div class="field"><label for="rec-fate">Status / fate</label><select id="rec-fate" name="rec-fate"></select></div>
+    </div>
+    <p class="help rec-code" id="rec-code-fate"></p>
+    <div class="field"><label for="rec-notes">Notes: number / veterinary</label><input id="rec-notes" name="rec-notes" type="text" maxlength="300" autocomplete="off" placeholder="Name: Wildlife Victoria case number. Vet clinic"></div>
+    <div class="field"><label for="rec-inVia">Notes: in via</label><input id="rec-inVia" name="rec-inVia" type="text" maxlength="300" autocomplete="off" placeholder="Who brought it in (member of the public, transporter)"></div>
+    <div class="field"><label for="rec-fosters">Foster carers</label><input id="rec-fosters" name="rec-fosters" type="text" maxlength="300" autocomplete="off"></div>
+    <div class="field"><label for="rec-treatment">Treatment</label><input id="rec-treatment" name="rec-treatment" type="text" maxlength="300" autocomplete="off"></div>
+    <p class="rec-dlg-gaps" id="rec-dlg-gaps" role="status"></p>
+    <div class="dlg-actions">
+      <button type="button" class="link" id="rec-delete" hidden>Remove record</button>
+      <button type="button" class="btn ghost" id="rec-cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save record</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="care-log" class="confirm" aria-labelledby="care-log-title">
   <form id="care-log-form" method="dialog">
@@ -665,6 +729,7 @@
     </div>
 
     <div class="set-pane" id="pane-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+        <p class="help build-id" id="build-id"></p>
 
 
         <div class="field" id="channel-field" hidden>

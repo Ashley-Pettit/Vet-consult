@@ -127,6 +127,7 @@ export const ABOUT_HTML = `
   <details class="faq"><summary>What if it mishears a species or place?</summary><p>It fixes obvious mishearings and lists them in the check list so you can confirm.</p></details>
   <details class="faq"><summary>Which devices does it work on?</summary><p>Phones, tablets and computers. On a phone it uses your keyboard’s own voice typing, which works well on iPhone and Android.</p></details>
   <details class="faq"><summary>Where do my words go?</summary><p>Your phone or browser’s voice typing turns speech into text, and Claude writes the record. Nothing is stored by Wildlife Welfare Companion.</p></details>
+  <details class="faq"><summary>How do I keep the Department records?</summary><p>Open <b>Plans</b> (the book at the top), then <b>Records</b>. Tap <b>Import Excel</b> once to bring in your records sheet, or tap <b>Add to Department records</b> on a care plan or intake record. Pick from the Department’s lists and the codes fill themselves in. <b>Excel</b> gives you the whole sheet with codes and a To finish tab, <b>Paper form</b> gives the Department’s Word form, and <b>Copy rows</b> pastes straight into your own sheet. Records stay on that phone or computer.</p></details>
   <details class="faq"><summary>Emergency?</summary><p>In Victoria, call Wildlife Victoria 24/7 on <a href="tel:+61384007300">03 8400 7300</a>. In Queensland, call RSPCA Queensland on <a href="tel:+611300264625">1300 ANIMAL (1300 264 625)</a>, 7am to 7pm.</p></details>
 </section>
 
