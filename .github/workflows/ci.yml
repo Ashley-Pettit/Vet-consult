@@ -60,3 +60,65 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Copies the companion to Bunurong Wildlife Care's own hosting (cPanel, over FTPS) after each publish.
+  # Needs two repository secrets (Settings > Secrets and variables > Actions); skipped with a note until they're there:
+  #   WWC_FTP_USERNAME   the FTP account, whose Directory is the site's own folder
+  #   WWC_FTP_PASSWORD   that account's password
+  # Only changed files are sent: the action keeps a list of what it sent on the server.
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SITE: https://wwc.bunurongwildlifecare.au/
+      FTP_USERNAME: ${{ secrets.WWC_FTP_USERNAME }}
+    steps:
+      - name: Check it's set up
+        id: ready
+        run: |
+          user=$(printf '%s' "$FTP_USERNAME" | tr -d '[:space:]')
+          if [ -z "$user" ]; then echo "::notice::$SITE isn't set up yet (no WWC_FTP_USERNAME secret), so it's skipped."; exit 0; fi
+          echo "::add-mask::$user"
+          echo "FTP_USER=$user" >> "$GITHUB_ENV"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          name: github-pages
+          path: pages
+      # Consult Scribe (/scribe/) is the RSPCA prototype, so it stays off Bunurong's site, as on companion.bunurongwildlifecare.au.
+      - name: Unpack the companion
+        if: steps.ready.outputs.go == 'true'
+        run: mkdir -p _site && tar -xf pages/artifact.tar -C _site && rm -rf _site/scribe && test -f _site/care/index.html && echo "$(find _site -type f | wc -l) files"
+      - name: Copy the changed files
+        id: copy
+        if: steps.ready.outputs.go == 'true'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with: &ftp
+          server: ftp.bunurongwildlifecare.au
+          username: ${{ env.FTP_USER }}
+          password: ${{ secrets.WWC_FTP_PASSWORD }}
+          protocol: ftps
+          # Still encrypted. "loose" skips the certificate name check, as shared cPanel hosts often show their own.
+          security: loose
+          local-dir: ./_site/
+          server-dir: ./
+      - name: Wait a minute before trying again
+        if: steps.copy.outcome == 'failure'
+        run: sleep 60
+      - name: Copy the changed files (second try)
+        if: steps.copy.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with: *ftp
+      - name: Check the live page
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          want=$(sha256sum < _site/care/index.html)
+          for i in 1 2 3 4 5 6; do
+            if [ "$(curl -fsS "${SITE}care/?v=$GITHUB_RUN_ID" | sha256sum)" = "$want" ]; then echo "${SITE}care/ is up to date"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::${SITE}care/ isn't showing the version just sent. The FTP account may open a different folder."
