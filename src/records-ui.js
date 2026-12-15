@@ -1,5 +1,6 @@
 // Department records screen (Plans → Records) and the record editor. Loaded the first time it's needed.
 import { store } from './storage.js';
+import { stampNew, stampEdited, stampText, unbroken } from './stamps.js';
 import {
   AGE, INJURY, CAUSE, FATE, SPECIES,
   speciesCode, ageCode, injuryCode, causeCode, fateCode, gaps, status, nextCareNumber, blankRecord, cleanRecord,
@@ -66,6 +67,7 @@ export function renderRecords() {
           el('span', { class: 'rec-main' }, [el('span', { class: 'rec-care', text: r.care ? `#${r.care}` : '' }), el('span', { class: 'lib-stage', text: r.common || 'Name not set' })]),
           el('span', { class: `tag rec-${s}`, text: s === 'needs' ? `${g.length} to finish` : s === 'care' ? 'In care' : 'Done' }),
           sub ? el('span', { class: 'lib-weight rec-sub', text: sub }) : null,
+          stampText(r.stamps) ? el('span', { class: 'lib-weight rec-sub', text: unbroken(stampText(r.stamps)) }) : null,
           g.length ? el('span', { class: 'rec-gaps', text: `Still needed: ${g.join(', ')}` }) : null,
         ]),
       ]);
@@ -121,6 +123,8 @@ function openEditor(record, { isNew = false, guessed = [], note = '' } = {}) {
   const tip = [note, guessed.length ? `Filled in from the words: ${guessed.join(', ')}. Check these before you save.` : ''].filter(Boolean).join(' ');
   $('rec-dlg-note').textContent = tip;
   $('rec-dlg-note').hidden = !tip;
+  $('rec-dlg-stamps').textContent = isNew ? '' : stampText(record.stamps);
+  $('rec-dlg-stamps').hidden = !$('rec-dlg-stamps').textContent;
   $('rec-delete').hidden = isNew;
   refreshCodes();
   $('rec-dlg').showModal();
@@ -137,8 +141,9 @@ function saveEditor(e) {
   const r = readForm();
   const list = load();
   const i = list.findIndex((x) => x.id === r.id);
-  if (i >= 0) list[i] = r;
-  else list.push(r);
+  // Opening a record and saving it as it was isn't an edit.
+  if (i >= 0) list[i] = JSON.stringify(cleanRecord(list[i])) === JSON.stringify(r) ? r : stampEdited(r);
+  else list.push(stampNew(r));
   save(list);
   $('rec-dlg').close();
   renderRecords();
@@ -243,9 +248,11 @@ async function importFile(file) {
     const { records, sheet } = await readRecordsXlsx(await file.arrayBuffer());
     if (!records.length) throw new Error(`No animals found on “${sheet}”.`);
     const have = load();
+    const now = Date.now();
+    const fresh = records.map((r) => stampNew(r, now));
     const how = have.length ? await askImport(records.length, have.length) : 'replace';
     if (!how) return;
-    save(how === 'replace' ? records : [...have, ...records]);
+    save(how === 'replace' ? fresh : [...have, ...fresh]);
     filter = 'all';
     renderRecords();
     const needs = records.filter((r) => status(r) === 'needs').length;

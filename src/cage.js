@@ -130,6 +130,7 @@ export function cageModel(d, log = [], { now = Date.now(), days = 7 } = {}) {
   return {
     title: (d && d.title) || 'Cage chart',
     subtitle: (d && d.subtitle) || '',
+    stamps: d && d.stamps,
     cage: String(ch.cage || '').replace(/^cage\s*/i, ''),
     status: currentStatus(entries, ch.status || 'In care'),
     fields: FIELDS.map((k) => [k, patientField(d, k)]).filter(([, v]) => v),

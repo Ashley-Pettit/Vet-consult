@@ -6,6 +6,7 @@ import pdfFonts from 'pdfmake/build/vfs_fonts.js';
 import { LOGO_PNG_BASE64 } from './brand-logo.js';
 import { THEMES } from './word.js';
 import { formatDate } from './note.js';
+import { stampText, stampMeta } from './stamps.js';
 import { region } from './region.js';
 
 pdfMake.vfs = (pdfFonts && pdfFonts.pdfMake && pdfFonts.pdfMake.vfs) || (pdfFonts && pdfFonts.vfs) || pdfFonts;
@@ -142,7 +143,7 @@ export async function buildPdf(model, { preparedBy = '', date = new Date(), temp
   });
 
   // The page-one heading: document type, title, details on a tinted line, the AI note.
-  const meta = [['Date', formatDate(date)], ...(preparedBy ? [['Prepared by', preparedBy]] : []), ...(model.meta || []).filter((m) => !(m[0] === 'Vet' && m[1] === preparedBy))].filter((m) => m[1]);
+  const meta = [...stampMeta(model, date, formatDate(date)), ...(preparedBy ? [['Prepared by', preparedBy]] : []), ...(model.meta || []).filter((m) => !(m[0] === 'Vet' && m[1] === preparedBy))].filter((m) => m[1]);
   const title = [model.lead, cleanTitle(model.title, model.docType)].filter(Boolean).join(' · ');
   const content = [];
   if (!model.fridgeOnly) {
@@ -331,6 +332,7 @@ export async function buildCagePdf(m, { photo = null, link = '' } = {}) {
           stack: [
             { text: m.title, bold: true, fontSize: 17 },
             { text: [[m.subtitle, m.cage && `Cage ${m.cage}`].filter(Boolean).join(' · '), `  ·  Status: ${m.status}`].join(''), bold: true, fontSize: 10.5, margin: [0, 3, 0, 6] },
+            ...(stampText(m.stamps) ? [{ text: stampText(m.stamps), fontSize: 8.5, color: '#5b5b5b', margin: [0, -3, 0, 6] }] : []),
             ...(m.fields.length ? [{ table: { widths: ['auto', '*'], body: m.fields.map(([k, v]) => [{ text: k, bold: true, fontSize: 9.5 }, { text: v, fontSize: 9.5 }]) }, layout: 'noBorders' }] : []),
             ...(m.why ? [{ text: m.why, fontSize: 9.5, margin: [0, 6, 0, 0] }] : []),
           ],

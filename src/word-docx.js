@@ -6,6 +6,7 @@ import {
 } from 'docx';
 import JSZip from 'jszip';
 import { LOGO_PNG_BASE64 } from './brand-logo.js';
+import { stampMeta } from './stamps.js';
 import { dueLabel, formatDate, NOT_RECORDED, rehydrationTable, REHYDRATION_NOTE, careAiNote, feedAmounts } from './note.js';
 import { chartByKey } from './feeding.js';
 import { rangesFor } from './species-ranges.js';
@@ -210,7 +211,8 @@ function footer(label) {
 
 // The details (date, prepared by, case) side by side on one tinted line, up to three pairs a row.
 function metaTable(meta) {
-  const per = Math.min(3, Math.max(1, meta.length));
+  // Dates with times need the wider two-up layout to stay on one line.
+  const per = Math.min(meta.some(([, v]) => String(v).length > 17) ? 2 : 3, Math.max(1, meta.length));
   const lab = per > 2 ? 1500 : 1900;
   const val = Math.floor(PAGE_W / per) - lab;
   const rows = [];
@@ -245,7 +247,7 @@ function cleanTitle(title, docType) {
 export async function buildWord(model, { preparedBy = '', date = new Date(), template = 'bunurong' } = {}) {
   useTheme(template);
   // The document type is already the coloured line above the title, so it isn't repeated here.
-  const meta = [['Date', formatDate(date)], ...(preparedBy ? [['Prepared by', preparedBy]] : []), ...(model.meta || []).filter((m) => !(m[0] === 'Vet' && m[1] === preparedBy))].filter((m) => m[1]);
+  const meta = [...stampMeta(model, date, formatDate(date)), ...(preparedBy ? [['Prepared by', preparedBy]] : []), ...(model.meta || []).filter((m) => !(m[0] === 'Vet' && m[1] === preparedBy))].filter((m) => m[1]);
   // "Care plan: Ringtail joey" under a CARE PLAN label says it twice: keep just the animal or subject.
   const title = [model.lead, cleanTitle(model.title, model.docType)].filter(Boolean).join(' · ');
   const body = [

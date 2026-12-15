@@ -1942,3 +1942,36 @@ dialog.rec-dlg h2 { margin: 0; font-size: 1.15rem; }
 .rec-dlg .dlg-actions #rec-delete { margin-right: auto; color: var(--err); }
 .rec-dlg input[type="date"] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 50px; -webkit-appearance: none; appearance: none; }
 .build-id { font-variant-numeric: tabular-nums; margin-top: 4px; }
+
+/* When it was created, edited and shared: a quiet line under the title (src/stamps.js). Each one stays whole when it wraps. */
+.stamps { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 6px; font-size: 0.85rem; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stamps:empty { display: none; }
+#note-stamps { margin: -12px 0 0; }
+.progress-all li .stamps { margin: 0; font-size: 0.8rem; }
+.cage-paper .cp-stamps { margin: 0; font-size: 0.8rem; color: var(--cp-muted); }
+
+/* Nothing pushes the page sideways: long words, web addresses and case numbers wrap, whatever was typed or pasted in. */
+main, dialog, .toast { overflow-wrap: break-word; }
+.care-sec, .doc-sec, .note, .soap-body, .banner, .endorse, .check-text, .lib-plan, .lib-stage, .rec-main, .rec-gaps, .rec-dlg h2, .cage-paper, .mode b { overflow-wrap: anywhere; min-width: 0; }
+/* Table headings and cells keep whole words; only a word longer than the screen breaks. */
+.care-sec table, .doc-sec table, .cage-paper table { overflow-wrap: break-word; }
+@media screen and (max-width: 719px) {
+  main, .band, .hero-banner, .site-foot { overflow-x: clip; }
+  dialog[open] { overflow-x: hidden; }
+  /* Several animals in one case: the buttons wrap onto more lines rather than running off the side. */
+  .animals { flex-wrap: wrap; overflow-x: visible; }
+  /* Rehydration amounts in the editor: the headings wrap so all four columns fit. */
+  .eg-rehy { table-layout: fixed; }
+  .eg-rehy th { white-space: normal; line-height: 1.25; padding: 4px 3px; }
+  .eg-rehy th:first-child { width: 22%; }
+  .eg-rehy td { width: auto; }
+  .eg-rehy input { padding: 8px 6px; }
+  /* Cage chart tables stack: each row is a small card with its labels, rather than a wide table to swipe. */
+  .cage-paper:not(.is-print) .cp-record { min-width: 0; }
+  .cage-paper:not(.is-print) .cp-table, .cage-paper:not(.is-print) .cp-table tbody { display: block; }
+  .cage-paper:not(.is-print) .cp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cage-paper:not(.is-print) .cp-table tr { display: block; border: 1px solid var(--cp-line); border-radius: 6px; padding: 6px 8px; margin: 0 0 6px; }
+  .cage-paper:not(.is-print) .cp-table td { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; border: 0; padding: 2px 0; min-width: 0; overflow-wrap: anywhere; }
+  .cage-paper:not(.is-print) .cp-table td:empty { display: none; }
+  .cage-paper:not(.is-print) .cp-table td::before { content: attr(data-label); font-weight: 700; }
+}

@@ -19,6 +19,7 @@ export function docModel(d, kindLabel, note = '', { forPublic = false, video = n
   return {
     docType: kindLabel,
     // A printout for a member of the public reads as plain instructions, not an internal plan name.
+    stamps: d.stamps,
     title: forPublic ? (d.title || kindLabel).replace(/^short-term care plan:\s*/i, 'Looking after the ') : d.title || kindLabel,
     subtitle: d.subtitle,
     aiNote: note,
@@ -151,6 +152,7 @@ export function careModel(c, lookup, photos = [], video = null) {
   if (c.next_visit) blocks.push({ heading: 'Next vet visit', text: c.next_visit });
   return {
     docType: 'Care plan',
+    stamps: c.stamps,
     title: c.animal ? `Care plan - ${c.animal}` : 'Care plan',
     // The case number leads the title on the printout (and the file name), the way shelters file them.
     ...(c.kind === 'wildlife' && c.case_number ? { lead: c.case_number } : {}),
@@ -171,6 +173,7 @@ export function noteModel(n) {
   const rx = n.plan.treatments.filter((t) => t.when !== 'given').map((t) => [t.drug, [t.dose, t.route].filter(Boolean).join(' '), t.frequency, t.duration]);
   return {
     docType: 'Clinical notes',
+    stamps: n.stamps,
     title: [p.name, p.species].filter(Boolean).join(', ') || 'Clinical notes',
     subtitle: n.visit.type,
     meta: [['Vet', n.visit.clinician], ['Animal ID', p.animal_id]],

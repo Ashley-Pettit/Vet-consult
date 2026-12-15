@@ -1,6 +1,6 @@
 # Handoff: Wildlife Welfare Companion (Bunurong Wildlife Care)
 
-Last updated 25 October 2026. For the next Claude Code session.
+Last updated 15 December 2026. For the next Claude Code session.
 
 ## What it is
 
@@ -137,6 +137,12 @@ To check a new setup, submit a clearly labelled fictional observation and confir
 - **In:** Import Excel (her workbook; codes are recalculated, so the broken link to her old lookup file doesn't matter), Add animal, or **Add to Department records** on a wildlife care plan or an intake record. Values read from the words are listed in the editor for checking; postcodes come from a 4-digit number or a short list of Bass Coast and South Gippsland places.
 - **Out:** Excel (her layout, live VLOOKUP code columns with cached results, dropdowns, a To finish tab and the lookup tables inside), Paper form (her Word form filled in, for the shown records), Copy rows (tab-separated A to T for pasting into her sheet).
 - **Version:** Settings → Admin shows the commit the build came from (`__BUILD__`, set in `scripts/build.mjs`).
+
+## Created, edited and shared times
+
+- **What:** every care plan, note, document, cage chart, Department record and progress note keeps when it was created and last edited; plans and documents also keep when they were shared. Shown under the title, in Plans (Saved, Recent, Records), on Word and PDF printouts and in copied text.
+- **Where:** `src/stamps.js`. The times live inside the item as `stamps: { created, edited, shared }`, so they travel with share links. Stamp with `stampNew` when something is made, `stampEdited(after, before)` when it changes, `stampShared` when it's sent.
+- **Rules:** never sent to the AI (`dropStamps` in the prompts, so baked examples still match). Never guessed: a plan saved before 15 December 2026 shows when it was saved until it's next edited. Closing the share sheet without sending doesn't count as shared.
 
 ## Ready-made plans (plan library)
 

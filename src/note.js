@@ -1,3 +1,4 @@
+import { keepStamps, cleanStamps, dropStamps, stampText } from './stamps.js';
 import { speciesCareForPrompt } from './species-care.js';
 import { animalTags } from './sources.js';
 import { CONFIG } from './config.js';
@@ -279,7 +280,7 @@ export function buildAmendPrompt(what, current, change) {
 ${what === 'care plan' ? `${CARE_AMEND_MAP}\n${wildlifeSafetyRules()}\n` : ''}${AMEND_REPLY}${Array.isArray(current && current.sections) ? `\n${AMEND_SECTIONS}` : ''}
 
 <current>
-${JSON.stringify(current)}
+${JSON.stringify(current, dropStamps)}
 </current>
 <change>${String(change).slice(0, 4000)}</change>`;
 }
@@ -350,7 +351,7 @@ ${RULES}
 - Reply with ONLY the full updated note as one JSON object in the same shape.
 
 <note>
-${JSON.stringify(note)}
+${JSON.stringify(note, dropStamps)}
 </note>
 <check_items>
 ${list}
@@ -483,7 +484,7 @@ POLISHED NOTES (between the <polished> tags): the vet's own notes, tidied into c
 
 // Prompts carry each drug name as Claude first wrote it, so a plan made from a note asks the same question as before
 // and the examples' ready-made replies still match.
-const asWritten = (k, v) => (v && typeof v === 'object' && 'asSaid' in v ? { ...v, drug: v.asSaid } : v);
+const asWritten = (k, v) => (k === 'stamps' ? undefined : v && typeof v === 'object' && 'asSaid' in v ? { ...v, drug: v.asSaid } : v);
 
 /** Carer plan from a finished vet note. */
 export function buildCareSheetPrompt(note, sourceList = '') {
@@ -668,6 +669,7 @@ export function normaliseNote(raw) {
     },
     welfare_notes: str(r.welfare_notes, 4000),
     check: arr(r.check, 20),
+    ...keepStamps(r),
   };
 }
 
@@ -706,8 +708,11 @@ export function formatDate(d = new Date()) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A note is dated when it was made, not when it's opened again. */
+const noteDate = (n) => new Date((n.stamps && n.stamps.created) || Date.now());
+
 /** The plain-text version that gets pasted into the clinical notes in the PMS. */
-export function toPlainText(n, date = new Date()) {
+export function toPlainText(n, date = noteDate(n)) {
   const p = n.patient;
   const vt = n.objective.vitals;
   const L = [];
@@ -796,7 +801,7 @@ const ddmmyyyy = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getM
  * The note split the way a PMS splits it: clinical notes, prescriptions and reminders.
  * Each part is plain text ready to paste into its own field.
  */
-export function pmsSections(n, date = new Date()) {
+export function pmsSections(n, date = noteDate(n)) {
   const clinical = toPlainText(n, date);
   const prescriptions = n.plan.treatments.filter((t) => t.when !== 'given').map(rxLine).join('\n');
   const reminders = n.plan.follow_up
@@ -1016,9 +1021,9 @@ export function progressNotes(list) {
     const x = obj(p);
     const date = String(x.date || '').slice(0, 10);
     const note = str(x.note, 1000);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && note) byDay.set(date, note);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && note) byDay.set(date, { date, note, ...keepStamps(x) });
   }
-  return [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-400).map(([date, note]) => ({ date, note }));
+  return [...byDay].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-400).map(([, p]) => p);
 }
 /** A progress date as it reads: "Thu 11 Dec 2026". */
 export function progressDate(iso) {
@@ -1037,6 +1042,7 @@ export function normaliseCareSheet(raw, knownSources = null) {
   if (knownSources) sources = sources.filter((id) => knownSources.has(id));
   return {
     animal: str(r.animal, 80),
+    ...keepStamps(r),
     ...(str(r.case_number, 40) ? { case_number: str(r.case_number, 40) } : {}),
     ...(planPhotos(r.photos).length ? { photos: planPhotos(r.photos) } : {}),
     species: str(r.species, 80),
@@ -1211,6 +1217,7 @@ export function careSheetText(c, lookup = () => null) {
   };
   L.push(c.kind === 'wildlife' ? `Care plan - ${c.animal || 'wildlife in care'}` : `Caring for ${c.animal || 'your animal'} at home`);
   if (c.kind === 'wildlife' && c.case_number) L.push(`${region().caseLabel}: ${c.case_number}`);
+  if (cleanStamps(c.stamps)) L.push(stampText(c.stamps));
   L.push(careAiNote(c), '');
   if (c.history) L.push('History', c.history, '');
   if (c.summary) L.push(c.summary, '');
@@ -1749,6 +1756,7 @@ export function normaliseDoc(raw) {
       .filter((d) => d.what)
       .slice(0, 12),
     check: arr(r.check, 5),
+    ...keepStamps(r),
   };
 }
 
@@ -1812,6 +1820,7 @@ export function mediaReleaseText(d) {
 export function docText(d, date = new Date()) {
   const L = [d.title || 'Report'];
   if (d.subtitle) L.push(d.subtitle);
+  if (cleanStamps(d.stamps)) L.push(stampText(d.stamps));
   L.push('');
   for (const s of d.sections) {
     L.push(s.heading.toUpperCase());

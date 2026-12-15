@@ -107,6 +107,7 @@ import {
 import { chartByKey } from './feeding.js';
 import { appLink, shortPlanLink, unpackPlan, linkCode, linkId, shortLink, fetchSharedPlan, storePlan, reviewLink, updateSharedPlan, cageLink, cageHash } from './sharelink.js';
 import { vetLabel, drName, medsKey, changedParts } from './plan-changes.js';
+import { stampNew, stampEdited, stampShared, stampRows, stampText, dateTime, cleanStamps, keepStamps, unbroken } from './stamps.js';
 import { account, admin, accountError } from './account.js';
 import { rxFromPlan, rxModel, rxProblems, animalFacts } from './rx.js';
 import { buildMedsDraftPrompt, normaliseMedsDraft, needsDose, buildRxPrompt, normaliseRx } from './note.js';
@@ -166,6 +167,13 @@ function el(tag, props = {}, children = []) {
   }
   for (const c of [].concat(children)) if (c !== null && c !== undefined && c !== false) n.append(c);
   return n;
+}
+
+/** The line under a title saying when it was created, edited and shared. Hidden when none of them is known. */
+function showStamps(id, stamps) {
+  const rows = stampRows(stamps);
+  $(id).replaceChildren(...rows.map(([k, v]) => el('span', { text: `${k} ${v}` })));
+  $(id).hidden = !rows.length;
 }
 
 function showView(name) {
@@ -1208,8 +1216,8 @@ async function createNote() {
     if (mode() === 'opinion') return await withModel(BEST_MODEL, () => createDoc('opinion', finalText));
     if (DOC_KINDS[mode()]) return await createDoc(mode(), finalText);
     if (!(await ensureProvider())) {
-      if (finalText === EXAMPLE_DICTATION.trim()) return showNotes([normaliseNote(EXAMPLE_NOTE)], true);
-      if (finalText === EXAMPLE_BATCH_DICTATION.trim()) return showNotes(EXAMPLE_BATCH_NOTES.map(normaliseNote), true);
+      if (finalText === EXAMPLE_DICTATION.trim()) return showNotes([stampNew(normaliseNote(EXAMPLE_NOTE))], true);
+      if (finalText === EXAMPLE_BATCH_DICTATION.trim()) return showNotes(EXAMPLE_BATCH_NOTES.map((n) => stampNew(normaliseNote(n))), true);
       banner(NO_CLAUDE, 'info');
       return;
     }
@@ -1224,7 +1232,7 @@ async function createNote() {
       'Turning your words into SOAP notes.',
       (signal) => askJson(prompt, signal, { images: sendPhotos() }),
     );
-    const list = normaliseResult(extractJson(result), finalText);
+    const list = normaliseResult(extractJson(result), finalText).map((n) => stampNew(n));
     if (!list.length) throw new AiError('empty', '');
     for (const n of list) if (!n.visit.type) n.visit.type = NOTE_TYPES.consult.title;
     madeFrom.vet = { text: els.transcript.value, notes: list };
@@ -1353,13 +1361,14 @@ async function fixNotes(questions, answers) {
       const text = String(reply || '').replace(/^```[a-z]*\n?|```$/g, '').trim();
       if (!text) throw new AiError('empty', '');
       els.plain.value = text;
+      noteEdited();
       els.checks.hidden = true;
       showView('note');
       fitPlain();
     } else {
       const [updated] = normaliseResult(extractJson(reply), els.transcript.value);
       if (!updated) throw new AiError('empty', '');
-      notes[idx] = updated;
+      notes[idx] = stampEdited(updated, notes[idx]);
       careSheet = null;
       current = idx;
       renderNote();
@@ -1422,6 +1431,7 @@ function renderNote() {
   }
   factBox.replaceChildren(...[pigeonFact(`${p.species} ${p.name} ${n.subjective}`)].filter(Boolean));
   els.noteTitle.textContent = n.visit.type || 'Clinical note';
+  showStamps('note-stamps', n.stamps);
   els.care.hidden = /euthanasia/i.test(n.visit.type);
 
   const patient = el('div', { class: 'patient' }, [
@@ -1509,6 +1519,13 @@ function fitPlain() {
   els.plain.style.height = els.plain.scrollHeight + 4 + 'px';
 }
 els.plain.addEventListener('input', fitPlain);
+// Edited by hand: the note keeps when. Putting a page back after a refresh isn't an edit.
+function noteEdited() {
+  if (restoring || !notes[current]) return;
+  notes[current] = stampEdited(notes[current]);
+  showStamps('note-stamps', notes[current].stamps);
+}
+els.plain.addEventListener('input', noteEdited);
 
 // Photos belong to the consult; only show them on single-animal notes to avoid implying which animal they show.
 const photosForNote = () => (notes.length === 1 ? photos : []);
@@ -1870,7 +1887,7 @@ async function amend(target, change) {
       const sheet = settleRehydration(current, syncCareWeights(current, normaliseCareSheet(mergeCareAmend(careForAmend(current), reply), fromLibrary ? null : SOURCE_IDS())));
       return await carePlanChanged(sheet, 'Updated.');
     } else {
-      const d = keepCage(current, normaliseDocFor(currentDoc.kind, mergeAmend(current, reply)));
+      const d = keepCage(current, stampEdited(normaliseDocFor(currentDoc.kind, mergeAmend(current, reply)), current));
       if (!d.sections.length) throw new AiError('empty', '');
       const keep = savedId;
       showDoc(d, currentDoc.kind);
@@ -1992,7 +2009,9 @@ function openLibraryPlan(id) {
 }
 // After Change plan on a ready-made plan: an admin's change updates the library on this device; anyone else gets
 // their own copy (kept in Recent) and the library plan stays as it was.
-function libraryChanged(sheet) {
+function libraryChanged(changed) {
+  // Their own version starts now; the shelter's edit to the ready-made plan is an edit.
+  const sheet = libraryAdmin() && libraryPlan ? changed : stampNew(changed);
   if (libraryAdmin() && libraryPlan) {
     store.saveLibraryEdit(libraryPlan.id, sheet);
     $('care-reset').hidden = false;
@@ -2073,13 +2092,17 @@ function openSavedPlan(id, info = '') {
   savedId = id;
   showCare(normaliseCareSheet(entry.sheet, null), 'saved', info);
 }
-const savedDate = (t) => new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-// Under each saved plan: that it's waiting for a vet, or when it was saved.
+// Under each saved plan: that it's waiting for a vet, and when it was created, edited and shared. A plan from before
+// these were kept shows when it was saved.
 function savedLabel(p) {
-  if (p.sheet) {
-    if (p.remote) return 'Waiting for a vet to review';
-  }
-  return `${p.shared ? 'Shared with you' : 'Saved'} ${savedDate(p.savedAt)}`;
+  const { shared, ...own } = cleanStamps((p.sheet || p.doc.d).stamps) || {};
+  const mine = stampText(own);
+  return unbroken([
+    p.sheet && p.remote ? 'Waiting for a vet to review' : '',
+    p.shared ? `Shared with you ${dateTime(shared || p.savedAt)}` : '',
+    mine || (p.shared ? '' : `Saved ${dateTime(p.savedAt)}`),
+    shared && !p.shared ? `Shared ${dateTime(shared)}` : '',
+  ].filter(Boolean).join(' · '));
 }
 let refreshingSaved = false;
 function renderSaved() {
@@ -2228,7 +2251,13 @@ $('edit-back').addEventListener('click', leaveEdit);
 $('edit-cancel').addEventListener('click', leaveEdit);
 $('edit-save').addEventListener('click', () => {
   if (!careSheet) return;
-  carePlanChanged(editedSheet(), 'Saved.');
+  const sheet = editedSheet();
+  // Nothing changed: back to the plan, without calling it an edit.
+  if (JSON.stringify(sheet) === editBase) {
+    showView('care');
+    return toast('Nothing was changed.');
+  }
+  carePlanChanged(sheet, 'Saved.');
 });
 // The AI voice editor, from the bottom of the editor: edits made here are kept first, then say what else has changed.
 $('edit-ai').addEventListener('click', () => {
@@ -2794,6 +2823,7 @@ function showCare(sheet, from, info = '', keepSaved = false) {
   $('rec-from-care').hidden = sheet.kind !== 'wildlife' || from === 'library';
   if (from === 'record') madeFrom.carer = { text: els.transcript.value, sheet, info };
   renderCare(sheet);
+  showStamps('care-stamps', sheet.stamps);
   renderEndorse(sheet);
   els.careBanner.textContent = info;
   els.careBanner.hidden = !info;
@@ -2808,7 +2838,7 @@ async function openCare() {
   // Already made from these same words (a vet often makes the plan first): show it, no second call.
   if (madeFrom.carer && madeFrom.carer.text === els.transcript.value) return showCare(madeFrom.carer.sheet, 'record', madeFrom.carer.info);
   if (!(await ensureProvider())) {
-    if (isExample && n.patient.name === 'Rusty') showCare(normaliseCareSheet(EXAMPLE_CARE_SHEET, SOURCE_IDS()), 'note', 'This is the example care plan.');
+    if (isExample && n.patient.name === 'Rusty') showCare(stampNew(normaliseCareSheet(EXAMPLE_CARE_SHEET, SOURCE_IDS())), 'note', 'This is the example care plan.');
     else toast(inClaude ? 'Claude isn’t available right now.' : 'Care plans for your own notes need the Claude app version.');
     return;
   }
@@ -2816,7 +2846,7 @@ async function openCare() {
     const reply = await runWorking('Writing the care plan', 'A plan the carer can follow on their own.', (signal) =>
       askJson(buildCareSheetPrompt(n, sourcesFor(`${els.transcript.value} ${n.patient.species}`)), signal),
     );
-    showCare(normaliseCareSheet(extractJson(reply), SOURCE_IDS()), 'note');
+    showCare(stampNew(normaliseCareSheet(extractJson(reply), SOURCE_IDS())), 'note');
   } catch (e) {
     showView('note');
     toast(e && e.code === 'cancelled' ? 'Stopped.' : friendly(e));
@@ -2826,8 +2856,8 @@ async function openCare() {
 /** Carer plan mode: spoken comments go straight to a plan, no vet note in between. */
 async function createCarePlan(text) {
   if (!(await ensureProvider())) {
-    if (text === EXAMPLE_CARER_DICTATION.trim()) return showCare(normaliseCareSheet(EXAMPLE_CARER_PLAN, SOURCE_IDS()), 'record', 'This is the example care plan.');
-    if (text === EXAMPLE_FOSTER_DICTATION.trim()) return showCare(normaliseCareSheet(EXAMPLE_FOSTER_PLAN, SOURCE_IDS()), 'record', 'This is the example care plan.');
+    if (text === EXAMPLE_CARER_DICTATION.trim()) return showCare(stampNew(normaliseCareSheet(EXAMPLE_CARER_PLAN, SOURCE_IDS())), 'record', 'This is the example care plan.');
+    if (text === EXAMPLE_FOSTER_DICTATION.trim()) return showCare(stampNew(normaliseCareSheet(EXAMPLE_FOSTER_PLAN, SOURCE_IDS())), 'record', 'This is the example care plan.');
     banner(NO_CLAUDE, 'info');
     return;
   }
@@ -2836,7 +2866,7 @@ async function createCarePlan(text) {
     askJson(buildCarerPlanPrompt(text, sourcesFor(text), { fromVet: settings.role === 'vet', drugs: settings.drugs, photoCount: sendPhotos().length }), signal, { images: sendPhotos() }),
   );
   notes = [];
-  showCare(normaliseCareSheet(extractJson(reply), SOURCE_IDS()), 'record');
+  showCare(stampNew(normaliseCareSheet(extractJson(reply), SOURCE_IDS())), 'record');
 }
 
 els.care.addEventListener('click', openCare);
@@ -2856,8 +2886,10 @@ $('care-case').addEventListener('change', () => {
 });
 
 // A small change made on the plan itself (case number, photos): kept with the plan wherever it lives.
-function keepPlanChange(sheet, done) {
+function keepPlanChange(changed, done) {
+  const sheet = stampEdited(changed, careSheet);
   careSheet = sheet;
+  showStamps('care-stamps', sheet.stamps);
   if (careFrom === 'library') return libraryChanged(sheet);
   if (careFrom !== 'saved') remember('care', { sheet, from: careFrom }, sheet.animal);
   if (updateSavedPlan(sheet)) toast(done);
@@ -2865,9 +2897,11 @@ function keepPlanChange(sheet, done) {
 
 // Typed straight into the plan (history, progress notes): kept as they type, without redrawing the plan. A ready-made
 // plan becomes their own version once they leave the box (that redraws, so it waits until then).
-function keepQuietly(sheet) {
+function keepQuietly(changed) {
   if (careFrom === 'library') return;
+  const sheet = stampEdited(changed, careSheet);
   careSheet = sheet;
+  showStamps('care-stamps', sheet.stamps);
   if (careFrom === 'saved') updateSavedPlan(sheet);
   else remember('care', { sheet, from: careFrom }, sheet.animal);
 }
@@ -2909,10 +2943,12 @@ function progressSection(c) {
   const today = isoDay(new Date());
   if (!progressPick) progressPick = { date: today, month: today.slice(0, 7) };
   const sec = el('section', { class: 'care-sec progress-sec' });
-  const notes = () => new Map((careSheet && careSheet.progress ? careSheet.progress : c.progress || []).map((p) => [p.date, p.note]));
+  const notes = () => new Map((careSheet && careSheet.progress ? careSheet.progress : c.progress || []).map((p) => [p.date, p]));
   const withNote = (date, text) => {
-    const list = [...notes()].filter(([d]) => d !== date).map(([d, note]) => ({ date: d, note }));
-    if (text.trim()) list.push({ date, note: text.trim() });
+    const was = notes().get(date);
+    const list = [...notes().values()].filter((p) => p.date !== date);
+    const note = text.trim();
+    if (note) list.push(was && was.note === note ? was : was ? stampEdited({ date, note }, was) : stampNew({ date, note }));
     const progress = progressNotes(list);
     const { progress: _, ...rest } = careSheet;
     return progress.length ? { ...rest, progress } : rest;
@@ -2923,9 +2959,10 @@ function progressSection(c) {
     if (!dated.length) return null;
     const box = el('details', { class: 'progress-all' }, [
       el('summary', { text: `All progress notes (${dated.length})` }),
-      el('ul', {}, dated.map(([d, note]) => el('li', {}, [
+      el('ul', {}, dated.map(([d, p]) => el('li', {}, [
         el('button', { type: 'button', class: 'link', onclick: () => { progressPick = { date: d, month: d.slice(0, 7) }; draw('day'); } }, progressDate(d)),
-        el('span', { text: note }),
+        el('span', { text: p.note }),
+        stampText(p.stamps) ? el('span', { class: 'stamps', text: stampText(p.stamps) }) : null,
       ]))),
     ]);
     box.open = Boolean(open);
@@ -2964,7 +3001,8 @@ function progressSection(c) {
       }),
     ];
     const box = el('textarea', { id: 'progress-note', rows: '3', maxlength: '1000', placeholder: 'What happened today: weight, eating, droppings, behaviour, treatment, milestones' });
-    box.value = have.get(progressPick.date) || '';
+    box.value = (have.get(progressPick.date) || {}).note || '';
+    const when = el('p', { class: 'stamps', text: stampText((have.get(progressPick.date) || {}).stamps) });
     const date = progressPick.date;
     let timer = 0;
     box.addEventListener('input', () => {
@@ -2982,6 +3020,7 @@ function progressSection(c) {
       // Mark the day and refresh the list without redrawing the calendar, so a tap on another day still lands.
       const dot = sec.querySelector(`label[for="cal-${date}"]`);
       if (dot) dot.classList.toggle('has-note', Boolean(box.value.trim()));
+      when.textContent = stampText((notes().get(date) || {}).stamps);
       const old = sec.querySelector('.progress-all');
       const fresh = allNotes(old && old.open);
       if (old) old.replaceWith(...(fresh ? [fresh] : []));
@@ -3001,7 +3040,7 @@ function progressSection(c) {
         el('div', { class: 'cal-grid' }, cells),
         progressPick.date !== today ? el('button', { type: 'button', class: 'link cal-today', onclick: () => { progressPick = { date: today, month: today.slice(0, 7) }; draw('day'); } }, 'Go to today') : null,
       ]),
-      el('div', { class: 'field progress-note' }, [el('label', { for: 'progress-note', text: `Notes for ${progressDate(date)}` }), box]),
+      el('div', { class: 'field progress-note' }, [el('label', { for: 'progress-note', text: `Notes for ${progressDate(date)}` }), box, when]),
       allNotes(false),
     ].filter(Boolean));
     requestAnimationFrame(() => growBox(box));
@@ -3054,8 +3093,8 @@ $('care-case').addEventListener('keydown', (e) => e.key === 'Enter' && e.current
 const canShare = () => typeof navigator.share === 'function';
 let pendingSend = null;
 // wordModel (optional): the same content as a Word document, offered first so it can be forwarded as a file.
-function shareOrCopy(text, title, copiedMsg, wordModel = null, linkData = null) {
-  pendingSend = { text, title, copiedMsg, wordModel, linkData };
+function shareOrCopy(text, title, copiedMsg, wordModel = null, linkData = null, sharedAt = 0) {
+  pendingSend = { text, title, copiedMsg, wordModel: wordModel && { ...wordModel, sharing: true }, linkData, sharedAt };
   if (!canShare() && !wordModel && !linkData) return finishSend('copy');
   $('share-word').hidden = !wordModel;
   $('share-pdf').hidden = !wordModel || !buildPdf;
@@ -3085,12 +3124,13 @@ async function shareWord(model, title) {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title });
-        return;
+        return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return;
       }
     }
     await deliverWord(blob, filename);
+    return true;
   } catch {
     toast('Couldn’t make the Word document. Try again.');
   }
@@ -3105,27 +3145,49 @@ async function sharePdf(model, title) {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title });
-        return;
+        return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return;
       }
     }
     await deliverWord(blob, filename, 'Downloaded. Open the PDF to print, email or forward.');
+    return true;
   } catch {
     toast('Couldn’t make the PDF. Try again, or share it as Word.');
   }
 }
+// What was sent says when it was shared, and the copy here keeps that too. Closing the phone's share sheet isn't sharing.
 async function finishSend(how) {
   const job = pendingSend;
   pendingSend = null;
   if (!job) return;
+  if ((await sendAs(how, job)) && job.sharedAt) markShared(job.sharedAt);
+}
+function markShared(at) {
+  const view = document.body.dataset.view;
+  if (view === 'care' && careSheet && careFrom !== 'library') {
+    careSheet = stampShared(careSheet, at);
+    showStamps('care-stamps', careSheet.stamps);
+    if (careFrom !== 'saved') remember('care', { sheet: careSheet, from: careFrom }, careSheet.animal);
+    if (savedId) store.updateSaved(savedId, { sheet: careSheet });
+  } else if (view === 'doc' && currentDoc) {
+    const { d, kind } = currentDoc;
+    d.stamps = { ...d.stamps, shared: at };
+    showStamps('doc-stamps', d.stamps);
+    if (kind !== 'opinion') remember('doc', { d, kind }, d.title);
+    if (savedId) store.updateSaved(savedId, { doc: { kind, d } });
+  }
+  keepOpen(view);
+}
+/** True once it's sent, copied or downloaded. */
+async function sendAs(how, job) {
   if (how === 'word' && job.wordModel) return shareWord(job.wordModel, job.title);
   if (how === 'pdf' && job.wordModel && buildPdf) return sharePdf(job.wordModel, job.title);
-  if (how === 'link' && job.linkData) return shareLink(job.linkData, job.title);
+  if (how === 'link' && job.linkData) return shareLink(job.linkData, job.title, job.sharedAt);
   if (how === 'share') {
     try {
       await navigator.share({ title: job.title, text: job.text });
-      return;
+      return true;
     } catch (e) {
       if (e && e.name === 'AbortError') return; // they closed the share sheet
       // Sharing not allowed here (for example inside some apps): copy instead.
@@ -3134,10 +3196,12 @@ async function finishSend(how) {
   if (how === 'share' || how === 'copy') {
     const ok = await copyText(job.text);
     toast(ok ? job.copiedMsg : 'Couldn’t copy. Select the text and copy it instead.');
+    return ok;
   }
+  return false;
 }
 // A link that opens this plan in the app: the plan travels inside the link, so nothing is stored anywhere.
-async function shareLink(data, title) {
+async function shareLink(data, title, sharedAt = Date.now()) {
   let url;
   try {
     url = await shortPlanLink({ v: 1, region: region().code, ...data }, CONFIG.proxyUrl);
@@ -3146,23 +3210,26 @@ async function shareLink(data, title) {
   }
   if (canShare()) {
     try {
-      await navigator.share({ title, text: `${title}: open the plan here`, url });
-      return;
+      await navigator.share({ title, text: `${title}\nShared ${dateTime(sharedAt)}. Open it here:`, url });
+      return true;
     } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
   const ok = await copyText(url);
   toast(ok ? 'Link copied. Paste it into a text, email or WhatsApp.' : 'Couldn’t copy the link.');
+  return ok;
 }
 $('share-sheet').addEventListener('close', () => {
   const how = $('share-sheet').returnValue;
   $('share-sheet').returnValue = '';
   finishSend(how);
 });
-els.careCopy.addEventListener('click', () =>
-  shareOrCopy(careSheetText(careSheet, lookupSource), $('care-title').textContent.replace(/\u00a0/g, ' '), 'Care plan copied. Paste it into an email, SMS or the discharge sheet.', careModel(careSheet, lookupSource, wordPhotos(), carePlanVideo(careSheet)), { type: 'care', sheet: careSheet }),
-);
+els.careCopy.addEventListener('click', () => {
+  const at = Date.now();
+  const sheet = stampShared(careSheet, at);
+  shareOrCopy(careSheetText(sheet, lookupSource), $('care-title').textContent.replace(/\u00a0/g, ' '), 'Care plan copied. Paste it into an email, SMS or the discharge sheet.', careModel(sheet, lookupSource, wordPhotos(), carePlanVideo(careSheet)), { type: 'care', sheet }, at);
+});
 
 /* ---------------- intake record / care log / for the vet ---------------- */
 
@@ -3198,6 +3265,7 @@ function renderDoc(d, kind) {
   $('doc-title').textContent = keepBrackets(d.title || DOC_KINDS[kind].label);
   $('doc-subtitle').textContent = d.subtitle;
   $('doc-subtitle').hidden = !d.subtitle;
+  showStamps('doc-stamps', d.stamps);
   renderReview($('doc-checks'), 'doc-review-open', d.check, [], [kind === 'witness' || kind === 'opinion' ? 'Review before signing' : 'Review before sending']);
   $('doc-check-list').replaceChildren(...d.check.map((c) => el('li', { text: c })));
   $('doc').replaceChildren(
@@ -3282,15 +3350,15 @@ async function createDoc(kind, text) {
     }),
     kind === 'opinion' ? 'Usually 1 to 2 minutes' : undefined,
   );
-  const d = normaliseDocFor(kind, reply);
+  const d = stampNew(normaliseDocFor(kind, reply));
   if (!d.sections.length) throw new AiError('empty', '');
   showDoc(d, kind);
 }
 
 // The Word version of the current document. A MOP plan is for the member of the public, so it reads as plain
 // care instructions, with the video link, and leaves out the operator's text message and due list.
-function docWordModel() {
-  const { d, kind } = currentDoc;
+function docWordModel(d = currentDoc.d) {
+  const { kind } = currentDoc;
   if (kind === 'mop') {
     const v = mopVideo(d);
     return docModel(d, 'Care instructions until help arrives', aiNoteFor(d.title), { forPublic: true, video: v ? { ...v, url: watchUrl(v) } : null });
@@ -3301,11 +3369,13 @@ $('doc-back').addEventListener('click', () => showView('record'));
 $('doc-copy').addEventListener('click', () => {
   if (!currentDoc) return;
   if (currentDoc.kind === 'cage') return shareCageLink();
+  const at = Date.now();
+  const d = stampShared(currentDoc.d, at);
   // A media statement copies as it would go out once approved, without the vet's private notes.
   if (currentDoc.kind === 'media') {
-    return shareOrCopy(mediaReleaseText(currentDoc.d), $('doc-title').textContent.replace(/\u00a0/g, ' '), 'Statement copied, without the private notes. Send it for review before it goes out.', docModel(currentDoc.d, 'Draft media statement, for review'), { type: 'doc', kind: 'media', d: currentDoc.d });
+    return shareOrCopy(mediaReleaseText(d), $('doc-title').textContent.replace(/\u00a0/g, ' '), 'Statement copied, without the private notes. Send it for review before it goes out.', docModel(d, 'Draft media statement, for review'), { type: 'doc', kind: 'media', d }, at);
   }
-  shareOrCopy(docText(currentDoc.d) + (currentDoc.kind === 'mop' ? `${mopVideo(currentDoc.d) ? `\n\n${videoLine(mopVideo(currentDoc.d))}` : ''}\n\n${aiNoteFor(currentDoc.d.title)}` : ''), $('doc-title').textContent.replace(/\u00a0/g, ' '), 'Copied. Paste it wherever it needs to go.', docWordModel(), { type: 'doc', kind: currentDoc.kind, d: currentDoc.d });
+  shareOrCopy(docText(d) + (currentDoc.kind === 'mop' ? `${mopVideo(currentDoc.d) ? `\n\n${videoLine(mopVideo(currentDoc.d))}` : ''}\n\n${aiNoteFor(currentDoc.d.title)}` : ''), $('doc-title').textContent.replace(/\u00a0/g, ' '), 'Copied. Paste it wherever it needs to go.', docWordModel(d), { type: 'doc', kind: currentDoc.kind, d }, at);
 });
 $('doc-new').addEventListener('click', changeDoc);
 // The review bar opens the questions ready to answer, rather than just listing them.
@@ -3361,7 +3431,7 @@ function cagePaper(m, { print = false, photo = null, qr = null } = {}) {
   };
   const table = (label, head, rows, cls = '') =>
     el('div', { class: 'cp-scroll', role: 'region', tabindex: '0', 'aria-label': label }, [
-      el('table', { class: `cp-table ${cls}` }, [el('thead', {}, [el('tr', {}, head.map((h) => el('th', { scope: 'col', text: h })))]), el('tbody', {}, rows.map((r) => el('tr', {}, r.map((x) => el('td', { text: x })))))]),
+      el('table', { class: `cp-table ${cls}` }, [el('thead', {}, [el('tr', {}, head.map((h) => el('th', { scope: 'col', text: h })))]), el('tbody', {}, rows.map((r) => el('tr', {}, r.map((x, i) => el('td', { text: x, 'data-label': head[i] })))))]),
     ]);
   const done = ['Released', 'Transferred', 'Died', 'Euthanased'].includes(m.status);
   const recordHead = ['When', 'By', 'Weight', 'Ate', 'Urine', 'Faeces', 'Demeanour', 'Notes'];
@@ -3382,6 +3452,7 @@ function cagePaper(m, { print = false, photo = null, qr = null } = {}) {
       m.why ? el('p', { class: 'cp-why', text: m.why }) : null,
       photo || qr ? el('div', { class: 'cp-pics' }, [photo ? el('img', { src: photo, alt: print ? '' : 'Photo of the animal' }) : null, qr, qr ? el('p', { text: 'Scan for the chart and to add to the record' }) : null]) : null,
     ]),
+    stampText(m.stamps) ? el('p', { class: 'cp-stamps', text: stampText(m.stamps) }) : null,
     m.alerts.length ? el('div', { class: 'cp-alerts', role: 'note' }, [el('strong', { text: 'ALERTS: ' }), m.alerts.join(' · ')]) : null,
     cols([['Findings', m.findings], ['Problem list', m.problems], ['Plan', m.plan], ...m.other.map((o) => [o.heading, o.items])]),
     el('h3', { class: 'cp-h', text: print ? 'Treatment sheet (initial when given)' : 'Treatment sheet' }),
@@ -3487,7 +3558,7 @@ function shareCageLink() {
   if (!c) return toast('The QR code isn’t ready yet.');
   const url = cageLink(c.id, c.key);
   const title = $('doc-title').textContent.replace(/ /g, ' ');
-  if (canShare()) return navigator.share({ title, url }).catch(() => {});
+  if (canShare()) return navigator.share({ title, text: `Shared ${dateTime(Date.now())}. Open the chart here:`, url }).catch(() => {});
   copyText(url).then((ok) => toast(ok ? 'Chart link copied. Anyone with it can read the chart and add to it.' : 'Couldn’t copy the link.'));
 }
 $('cage-link').addEventListener('click', () => {
@@ -3630,24 +3701,27 @@ async function shareWithVet(btn) {
   const message = textSec ? textSec.text || textSec.items.join(' ') : /^summary/i.test(d.title) ? d.title : `Summary for the vet: ${d.title}`;
   btn.disabled = true;
   let url;
+  const at = Date.now();
   try {
-    url = await shortPlanLink({ v: 1, region: region().code, type: 'doc', kind: 'tovet', d }, CONFIG.proxyUrl);
+    url = await shortPlanLink({ v: 1, region: region().code, type: 'doc', kind: 'tovet', d: stampShared(d, at) }, CONFIG.proxyUrl);
   } catch {
     url = '';
   } finally {
     btn.disabled = false;
   }
   if (!url) return toast('Couldn’t make a link. Tap Share at the bottom to send it as PDF or text instead.');
-  const text = `${message}\n\nFull summary:`;
+  const text = `${message}\n\nShared ${dateTime(at)}. Full summary:`;
   if (canShare()) {
     try {
       await navigator.share({ title: d.title || 'Summary for the vet', text, url });
+      markShared(at);
       return toast('Sent. The link opens the summary in the app, on any phone.');
     } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
   const ok = await copyText(`${text} ${url}`);
+  if (ok) markShared(at);
   toast(ok ? 'Copied the message and link. Paste it into a text or email to your vet.' : 'Couldn’t copy. Tap Share at the bottom instead.');
 }
 $('text-vet-copy').addEventListener('click', async () => {
@@ -3683,7 +3757,7 @@ function startVetNotes(via = provider) {
   const prompt = buildPrompt(text.trim(), { clinician: settings.clinician, photoCount: sendPhotos().length, drugs: settings.drugs });
   const promise = askJson(prompt, undefined, { images: sendPhotos(), via })
     .then((r) => {
-      const list = normaliseResult(r, text);
+      const list = normaliseResult(r, text).map((n) => stampNew(n));
       for (const n of list) if (!n.visit.type) n.visit.type = NOTE_TYPES.consult.title;
       if (list.length && els.transcript.value === text) madeFrom.vet = { text, notes: list };
       return list.length ? list : null;
@@ -3729,7 +3803,7 @@ async function createPolish(text) {
   polished = dropUnsaidBrands(polished.replace(/^```[a-z]*\n?|```$/g, '').trim(), text);
   if (!polished) throw new AiError('empty', '');
   // The SOAP notes came back in the same reply: keep them so "SOAP notes" opens straight away.
-  const list = r ? normaliseResult(r, text) : [];
+  const list = r ? normaliseResult(r, text).map((n) => stampNew(n)) : [];
   for (const n of list) if (!n.visit.type) n.visit.type = NOTE_TYPES.consult.title;
   if (list.length && els.transcript.value === source) madeFrom.vet = { text: source, notes: list };
   showPolish(polished);
@@ -3739,9 +3813,12 @@ async function createPolish(text) {
   if (!list.length) startVetNotes(via);
   watchSoap();
 }
-function showPolish(text) {
+let polishStamps = null;
+function showPolish(text, stamps = { created: Date.now() }) {
   $('polish-out').value = text;
-  remember('polish', { text }, firstLine(text));
+  polishStamps = cleanStamps(stamps);
+  showStamps('polish-stamps', polishStamps);
+  remember('polish', { text, ...keepStamps({ stamps }) }, firstLine(text));
   showView('polish');
   fitBox($('polish-out'));
   $('polish-soap-sec').hidden = true; // shown by watchSoap when these words have SOAP notes
@@ -3778,6 +3855,10 @@ function watchSoap() {
     });
   }
 }
+$('polish-out').addEventListener('input', () => {
+  polishStamps = { ...polishStamps, edited: Date.now() };
+  showStamps('polish-stamps', polishStamps);
+});
 $('polish-soap-copy').addEventListener('click', async () => {
   const ok = await copyText($('polish-soap-out').value);
   toast(ok ? 'SOAP notes copied. Paste them into your system.' : 'Couldn’t copy. Select the text and copy it instead.');
@@ -4530,6 +4611,7 @@ function ago(ms) {
 // The last thing made stays one tap away, even after the app was closed (for example to answer the phone).
 const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const lastLabel = (last) => (last.type === 'doc' && DOC_KINDS[last.data.kind] ? DOC_KINDS[last.data.kind].label : LAST_LABEL[last.type]);
+const recentStamps = (r) => (r.type === 'care' ? r.data.sheet : r.type === 'doc' ? r.data.d : r.type === 'notes' ? r.data[0] : r.data)?.stamps;
 // Recent lives in Plans now, beside Saved and Ready-made.
 function renderResume() {
   if (!els.views.library.hidden) renderRecent();
@@ -4541,7 +4623,7 @@ function renderRecent() {
     const title = capFirst(String(r.title || '').trim()) || label;
     return el('li', {}, [el('button', { type: 'button', class: 'recent-item', onclick: () => openSaved(r) }, [
       el('span', { class: 'recent-title', text: title }),
-      el('span', { class: 'recent-meta', text: `${title !== label ? `${label} · ` : ''}${ago(Date.now() - r.at)}` }),
+      el('span', { class: 'recent-meta', text: [title !== label ? label : '', ago(Date.now() - r.at), stampText(recentStamps(r)) || dateTime(r.at)].filter(Boolean).map(unbroken).join(' · ') }),
     ])]);
   }));
   $('recent-empty').hidden = recent.length > 0;
@@ -4553,7 +4635,7 @@ function openSaved(last) {
   if (last.type === 'care') showCare(normaliseCareSheet(last.data.sheet, null), last.data.from === 'note' ? 'record' : last.data.from);
   else if (last.type === 'doc') showDoc(keepCage(last.data.d, normaliseDocFor(last.data.kind, last.data.d)), last.data.kind);
   else if (last.type === 'notes') showNotes(last.data.map(normaliseNote), false);
-  else if (last.type === 'polish') showPolish(String(last.data.text || ''));
+  else if (last.type === 'polish') showPolish(String(last.data.text || ''), last.data.stamps || {});
 }
 $('recent-clear').addEventListener('click', () => {
   store.clearRecent();
@@ -4593,7 +4675,7 @@ function snapshot(name) {
   if (name === 'note' && notes.length) return { view: 'note', notes, example: isExample, plain: els.plain.value, more };
   if ((name === 'care' || name === 'edit') && careSheet) return { view: 'care', care: { sheet: careSheet, from: careFrom }, savedId, notes: careFrom === 'note' ? notes : null, more };
   if (name === 'doc' && currentDoc) return { view: 'doc', doc: currentDoc, more };
-  if (name === 'polish') return { view: 'polish', text: $('polish-out').value };
+  if (name === 'polish') return { view: 'polish', text: $('polish-out').value, stamps: polishStamps };
   return null;
 }
 const more_isOpen = () => $('more').open;
@@ -4629,7 +4711,7 @@ function restoreOpen(s) {
       savedId = s.savedId || null;
       showCare(normaliseCareSheet(s.care.sheet, null), s.care.from === 'note' && !(s.notes && s.notes.length) ? 'record' : s.care.from, '', true);
     } else if (s.view === 'doc') showDoc(keepCage(s.doc.d, normaliseDocFor(s.doc.kind, s.doc.d)), s.doc.kind);
-    else if (s.view === 'polish') showPolish(String(s.text || ''));
+    else if (s.view === 'polish') showPolish(String(s.text || ''), s.stamps || {});
     pendingMore = s.more || '';
   } catch (e) {
     console.error('Couldn’t put back what was on screen', e);
@@ -4867,7 +4949,8 @@ async function pushRemote(sheet) {
 }
 
 /** Every change to a care plan on screen (Change plan, editing the text, endorsing) ends here. */
-async function carePlanChanged(sheet, done = 'Saved.') {
+async function carePlanChanged(changed, done = 'Saved.') {
+  const sheet = stampEdited(changed, careSheet);
   // Their own change: the other side's "changed" marks have been seen.
   const entry = savedEntry();
   if (entry && entry.remote && entry.remote.changes) store.updateSaved(entry.id, { remote: { ...entry.remote, changes: null } });
@@ -4894,6 +4977,10 @@ async function refreshRemote(id, quiet = false) {
   if (!latest || !(latest.updated > (entry.remote.updated || 0)) || !latest.plan || !latest.plan.sheet) return false;
   const sheet = normaliseCareSheet(latest.plan.sheet, null);
   const parts = [...(medsKey(entry.sheet.medications) !== medsKey(sheet.medications) ? ['Medications'] : []), ...changedParts(entry.sheet, sheet)];
+  // Keep when it was made; their edit is dated by them, or by when the link was updated (an older copy of the app).
+  const own = entry.sheet.stamps || {};
+  const theirs = sheet.stamps || {};
+  sheet.stamps = cleanStamps({ ...own, ...theirs, edited: theirs.edited || (parts.length ? latest.updated : own.edited) });
   const who = actingVet() ? 'The carer' : 'The vet';
   store.updateSaved(id, { sheet, ...(latest.plan.forVet ? { forVet: latest.plan.forVet } : {}), remote: { ...entry.remote, updated: latest.updated, changes: parts.length ? { parts, who, at: latest.updated } : entry.remote.changes || null } });
   if (!quiet && savedId === id && document.body.dataset.view === 'care') {
@@ -4950,14 +5037,15 @@ async function askVetReview(btn, forVet = null) {
   if (!careSheet) return;
   let entry = savedEntry();
   let remote = entry && entry.remote;
+  const at = Date.now();
   if (remote && forVet && remote.key) {
     // Sending again: the latest details go with the plan.
-    await updateSharedPlan(remote.id, remote.key, { v: 1, region: region().code, type: 'care', sheet: careSheet, forVet }, CONFIG.proxyUrl);
+    await updateSharedPlan(remote.id, remote.key, { v: 1, region: region().code, type: 'care', sheet: stampShared(careSheet, at), forVet }, CONFIG.proxyUrl);
     store.updateSaved(entry.id, { forVet });
   }
   if (!remote) {
     btn.disabled = true;
-    const j = await storePlan({ v: 1, region: region().code, type: 'care', sheet: careSheet, ...(forVet ? { forVet } : {}) }, CONFIG.proxyUrl, { edit: true });
+    const j = await storePlan({ v: 1, region: region().code, type: 'care', sheet: stampShared(careSheet, at), ...(forVet ? { forVet } : {}) }, CONFIG.proxyUrl, { edit: true });
     btn.disabled = false;
     if (!j) return toast('Couldn’t make a review link. Check your internet connection, then try again.');
     remote = { id: j.id, key: j.key, updated: j.updated, mine: true };
@@ -4974,21 +5062,25 @@ async function askVetReview(btn, forVet = null) {
   }
   const url = reviewLink(remote.id, remote.key);
   const animal = String(careSheet.animal || '').trim();
-  const text = `Could you please review my care plan${animal ? ` for the ${animal.replace(/^(a|an|the)\s+/i, '')}` : ''}. If appropriate, please add medication to the plan and write a prescription for signing.${forVetLines(forVet || (savedEntry() && savedEntry().forVet))}`;
+  const text = `Could you please review my care plan${animal ? ` for the ${animal.replace(/^(a|an|the)\s+/i, '')}` : ''}. If appropriate, please add medication to the plan and write a prescription for signing. Shared ${dateTime(at)}.${forVetLines(forVet || (savedEntry() && savedEntry().forVet))}`;
   if (canShare()) {
     try {
       await navigator.share({ title: `For vet review: ${planName()}`, text, url });
+      markShared(at);
       return toast('Sent. You’ll see the vet’s changes here, under Plans.');
     } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
   const ok = await copyText(`${text} ${url}`);
+  if (ok) markShared(at);
   toast(ok ? 'Review link copied. Paste it into a text or email to the vet.' : 'Couldn’t copy the link.');
 }
 
 // Opened from a shared link: show the plan straight away and save it on this device, under Plans (the book at the
 // top), so it's still there after the link is gone. Opening the same link again shows their saved copy, edits and all.
+// A plan from an older copy of the app doesn't say when it was shared: the link knows when it was made.
+const sharedWhen = (x, at) => ((x.stamps && x.stamps.shared) || !at ? x : stampShared(x, at));
 const SHARED_INFO = 'Shared with you and saved under Plans (the book at the top). Check it with the person who sent it.';
 async function openSharedLink() {
   if (cageHash(location.hash)) return openCageLink(cageHash(location.hash));
@@ -5023,7 +5115,7 @@ async function openSharedLink() {
     if (store.loadSaved().some((x) => x.id === id)) {
       openSavedPlan(id, info);
     } else if (p.type === 'care' && p.sheet) {
-      const c = normaliseCareSheet(p.sheet, null);
+      const c = sharedWhen(normaliseCareSheet(p.sheet, null), review ? 0 : updated);
       showCare(c, 'record', info);
       const remote = review ? { id: short.id, key: short.key, updated } : undefined;
       if (store.savePlan({ id, name: planName().slice(0, 80), sheet: c, savedAt: Date.now(), shared: true, remote, ...(p.forVet ? { forVet: p.forVet } : {}) })) {
@@ -5032,7 +5124,7 @@ async function openSharedLink() {
         renderEndorse(c); // now it knows about the review link
       } else showCare(c, 'record', 'Shared with you. This device is out of space, so it isn’t saved: tap Save after removing an old plan.');
     } else if (p.type === 'doc' && p.d && DOC_KINDS[p.kind]) {
-      const d = normaliseDocFor(p.kind, p.d);
+      const d = sharedWhen(normaliseDocFor(p.kind, p.d), updated);
       const saved = p.kind !== 'opinion' && store.savePlan({ id, name: String(d.title || DOC_KINDS[p.kind].label).slice(0, 80), doc: { kind: p.kind, d }, savedAt: Date.now(), shared: true });
       showDoc(d, p.kind, saved ? SHARED_INFO : 'Shared with you. Check it with the person who sent it.');
       if (saved) savedId = id;

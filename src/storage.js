@@ -44,6 +44,8 @@ const SAVED = 'css.saved';
 const SAVED_MAX = 60;
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
+const createdAt = ({ type, data } = {}) => ((type === 'care' ? data.sheet : type === 'doc' ? data.d : type === 'notes' ? data[0] : data) || {}).stamps?.created || 0;
+
 export const store = {
   /** This device's AI use: { month: 'YYYY-MM', models: { id: {requests, input, output} }, last: {...previous month} }. */
   loadUsage(now = new Date()) {
@@ -146,8 +148,10 @@ export const store = {
   },
   saveLast(v) {
     write(local, LAST, v);
-    // Recent plans: newest first, one entry per title, and older ones dropped if the phone runs short of space.
-    let list = [v, ...this.loadRecent().filter((x) => !(x.type === v.type && x.title && x.title === v.title))].slice(0, RECENT_MAX);
+    // Recent plans: newest first, and older ones dropped if the phone runs short of space.
+    // One entry per thing made: the same title, or the same time created (so a renamed or untitled one isn't listed twice).
+    const made = createdAt(v);
+    let list = [v, ...this.loadRecent().filter((x) => !(x.type === v.type && ((x.title && x.title === v.title) || (made && createdAt(x) === made))))].slice(0, RECENT_MAX);
     while (list.length && !write(local, RECENT, list)) list = list.slice(0, -1);
   },
   loadRecent() {
