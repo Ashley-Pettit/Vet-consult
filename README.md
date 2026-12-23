@@ -1,18 +1,45 @@
 # Consult Scribe
 
-Talk through a vet consult. Get a formal SOAP clinical note ready to paste into the clinical notes in your practice management system (PMS), such as ezyVet or RxWorks.
+Talk through a vet consult and get tidy clinical notes, ready to paste into your clinic's system.
 
-Built as a prototype for RSPCA shelter vet teams. **Live app:** https://ashley-pettit.github.io/Vet-consult/
+A prototype for animal shelter vet teams. It's independent, and not affiliated with or endorsed by any animal welfare organisation.
 
-## How a vet uses it
+## Get started
 
-1. Pick the output: **Clinical notes**, **Carer plan**, **Inspector report** or **Adoption summary**.
-2. Tap the mic and talk. Say what it is (a consult, intake, surgery, euthanasia, a litter); Claude works out the record type and how many animals.
-3. Tap **Create**. It works while the mic is still on.
-4. Open **Review before saving** to answer anything missing, by voice or typing.
-5. Copy it into the PMS, an email, an SMS or the inspector's file.
+You need a free [Claude](https://claude.ai) account. There's nothing to install.
 
-### Outputs
+1. Sign in to [Claude](https://claude.ai).
+2. [Open Consult Scribe](https://claude.ai/artifact/X4sEhngJMFmhnAEq2iFwxC) on the same phone or computer.
+3. Pick what you want: **Clinical notes**, **Carer plan**, **Inspector report** or **Adoption summary**.
+4. Tap your keyboard's mic key and talk, just like you'd tell a colleague.
+5. Tap **Create**.
+6. Check it, answer anything it asks, then copy it into your system.
+
+**Just want a look?** [Try the demo](https://ashley-pettit.github.io/Vet-consult/scribe/). It shows examples and doesn't need an account.
+
+> **Check every note before you save it.** This is a prototype and AI makes mistakes. Don't use real owner names, addresses or phone numbers unless your organisation has said that's OK.
+
+**Looking for the wildlife carer version?** That's the [Wildlife Welfare Companion](https://ashley-pettit.github.io/Vet-consult/care/).
+
+## Want it for your own clinic? Ask Claude
+
+Give this to whoever looks after your computers. They paste it into the **Code** tab of the [Claude desktop app](https://claude.ai/download):
+
+```
+Help me set up Consult Scribe for our organisation from https://github.com/Ashley-Pettit/Vet-consult
+Read the README, especially "Deploying for an organisation" and "Privacy and clinical safety".
+Explain each step and what it costs before you do it.
+```
+
+---
+
+# The nerdy bit
+
+Everything below is for people who want to know how it works or change it.
+
+Consult Scribe is published at `/scribe/`. The front page of the site opens the Wildlife Welfare Companion, which is built from the `care-prod` branch.
+
+## What it can write
 
 - **Clinical notes:** SOAP notes per animal, with separate copy for clinical notes, prescriptions and reminders (due dates worked out). Dose totals and species vital ranges are checked on the device.
 - **Carer plan:** everything a foster carer, adopter or wildlife carer needs on their own: medications, day-by-day plan, housing, feeding, activity, a daily tick sheet and, for wildlife, release. Grounded in a checked library of Queensland sources (Australian where Queensland has none) and cited. The vet appears only for escalations.
@@ -21,7 +48,7 @@ Built as a prototype for RSPCA shelter vet teams. **Live app:** https://ashley-p
 - **Photos:** attach up to 5; they are described objectively.
 - **How it works:** the ? button in the header (or `#how-it-works`).
 
-Tips:
+## Tips
 
 - Say "full stop", "comma" or "new line" to punctuate. "Period" and "colon" stay as words because they are clinical terms.
 - Press **Ctrl + Enter** to create the note from the keyboard.
