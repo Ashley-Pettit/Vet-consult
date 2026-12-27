@@ -2078,3 +2078,32 @@ ul.sources { list-style: none; padding-left: 0; }
   .usage .usage-table th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
   .usage .usage-table th, .usage .usage-table td { padding: 5px 3px; }
 }
+
+/* Front page: ready-made examples, above the disclaimer. */
+.home-examples { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+.home-examples h2 { margin: 0; font-size: 1.1rem; }
+.home-examples .help { margin: 0; }
+.home-ex-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-ex-list .lib-plan { height: 100%; flex-direction: column; align-items: flex-start; justify-content: center; flex-wrap: nowrap; }
+.home-examples .link { justify-self: start; }
+@media (min-width: 720px) { .home-ex-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+body[data-kb="open"] .home-examples { display: none; }
+
+/* Settings > Updates */
+#toast button { white-space: nowrap; }
+dialog#settings .set-tabs { grid-template-columns: 1.15fr 0.7fr 0.85fr 1.05fr; }
+.update-now { margin: 10px 0 0; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.update { display: grid; gap: 4px; padding-top: 18px; }
+.update-v { font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.update-list { list-style: none; margin: 0; padding: 0; }
+.update-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.update-list li:first-child { border-top: 0; }
+.update-list .help { margin: 2px 0 0; }
+.update-list .btn { white-space: nowrap; }
+.update-older { margin-top: 14px; border-top: 1px solid var(--line); }
+.update-older summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+/* Where a Go to button landed: a ring that fades, or just sits there for people who ask for less motion. */
+.point-at { outline: 3px solid var(--accent); outline-offset: 6px; border-radius: 8px; animation: point-at 4s ease-out forwards; }
+@keyframes point-at { 0%, 70% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .point-at { animation: none; } }
+@media print { .home-examples { display: none !important; } }

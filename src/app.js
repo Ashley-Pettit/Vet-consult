@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { Dictation, speechErrorMessage } from './speech.js';
 import { resolveProvider, friendly, AiError, onUsage } from './ai.js';
 import { withBaked, loadBaked } from './baked.js';
+import { UPDATES, HOME_EXAMPLES } from './whats-new.js';
 import { withTemplate, withLiveRules, loadTemplates } from './templates.js';
 import { readDocument, DocError, MAX_DOCS, DOC_ACCEPT } from './docs.js';
 import { store } from './storage.js';
@@ -1227,6 +1228,7 @@ function applyRegion() {
   $('sos-sub').textContent = `${r.hotline} ${r.hotlineHours}`;
   $('sos-phone').textContent = r.phone;
   $('sos-phone').href = `tel:${r.tel}`;
+  $('home-examples-note').hidden = r.code === 'vic'; // the ready-made plans are written from Victorian guidance
   MODE_TEXT.intake.placeholder = `${r.caseLabel}, the animal, exactly where it was found, its condition and what you did.`;
   if (mode() === 'intake') els.transcript.placeholder = MODE_TEXT.intake.placeholder + TYPO_NOTE;
 }
@@ -2085,6 +2087,26 @@ function showLibTab(name) {
 
 // Which build this is (the commit), in Settings > Admin, to check a phone has the latest version.
 $('build-id').textContent = __BUILD__ ? `Version ${__BUILD__}` : '';
+
+// The front page's ready-made examples, for care plans.
+async function fromLibrary(open) {
+  if (busy) return;
+  try {
+    await loadLibrary();
+  } catch {
+    return toast('Couldn’t open the ready-made plans. Check your connection and try again.');
+  }
+  open();
+}
+$('home-ex-list').replaceChildren(...HOME_EXAMPLES.map((x) =>
+  el('li', {}, [
+    el('button', { type: 'button', class: 'lib-plan', onclick: () => fromLibrary(() => openLibraryPlan(x.id)) }, [
+      el('span', { class: 'lib-stage', text: x.name }),
+      el('span', { class: 'lib-weight', text: x.about }),
+    ]),
+  ]),
+));
+$('home-ex-all').addEventListener('click', () => fromLibrary(() => openLibrary('ready')));
 
 /* ---------------- Department records ---------------- */
 
@@ -3030,7 +3052,9 @@ function showCare(sheet, from, info = '', keepSaved = false) {
   // Vets get a discharge pack; its clinical summary is written when the pack is asked for (examples: straight away).
   if (settings.role === 'vet') setTimeout(() => exampleExtra(() => startVetNotes()), 400);
   // Browsing ready-made plans doesn't fill Recent; a changed one is kept (see libraryChanged).
-  if (from !== 'library' && from !== 'saved') remember('care', { sheet, from }, sheet.animal);
+  // Nor does the example a Go to button opens, until it's changed.
+  if (from === 'example') autosaved = false;
+  else if (from !== 'library' && from !== 'saved') remember('care', { sheet, from }, sheet.animal);
   if (from !== 'library') libraryPlan = null;
   careSheet = sheet;
   careFrom = from;
@@ -3039,7 +3063,7 @@ function showCare(sheet, from, info = '', keepSaved = false) {
   $('care-reset').hidden = !(libraryPlan && store.loadLibraryEdits()[libraryPlan.id]);
   renderMakeNext($('make-next-care'), from === 'record' ? 'carer' : null);
   // A wildlife plan for a real animal can start its Department record (ready-made plans are for no animal in particular).
-  $('rec-from-care').hidden = sheet.kind !== 'wildlife' || from === 'library';
+  $('rec-from-care').hidden = sheet.kind !== 'wildlife' || from === 'library' || from === 'example';
   if (from === 'record') madeFrom.carer = { text: els.transcript.value, sheet, info };
   renderCare(sheet);
   showStamps('care-stamps', sheet.stamps);
@@ -4370,7 +4394,7 @@ $('home-install').addEventListener('click', async () => {
 /* ---------------- settings tabs: Standard, Vet, Admin ---------------- */
 
 // The live site has no vet sign in yet (see __MEDS__), so no Vet tab.
-const SET_TABS = __MEDS__ ? ['standard', 'vet', 'admin'] : ['standard', 'admin'];
+const SET_TABS = __MEDS__ ? ['standard', 'vet', 'admin', 'updates'] : ['standard', 'admin', 'updates'];
 if (!__MEDS__) document.querySelectorAll('[data-meds]').forEach((x) => (x.hidden = true));
 let settingsTab = 'standard';
 function showSettingsTab(name) {
@@ -5671,6 +5695,117 @@ setTimeout(maybeShowHomeTip, 2500);
     $('beta-chip').hidden = false;
     document.title = `Beta | ${document.title}`;
   }
+}
+
+/* ---------------- Settings > Updates: what changed, and Go to ---------------- */
+
+// Scrolls to what changed and rings it for a moment, so it's plain what to look at.
+let ringed = null;
+function pointAt(target) {
+  if (!target) return;
+  if (ringed) ringed.classList.remove('point-at');
+  ringed = target;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.add('point-at');
+  setTimeout(() => target.classList.remove('point-at'), 4000);
+}
+// A made-up plan to show a change on, so nobody's own plan is opened or altered. Not kept in Recent unless it's changed.
+function openExample() {
+  showCare(newlyMade(normaliseCareSheet(EXAMPLE_CARER_PLAN, SOURCE_IDS())), 'example', 'This is an example, to show you what’s new. It isn’t a real animal.');
+  return $('care-sheet');
+}
+// Some changes only show for vets: switch, and offer the way back.
+function asVet(show) {
+  const was = settings.role === 'vet' ? 'vet' : 'carer';
+  setRole('vet');
+  if (was !== 'vet') {
+    afterView = () => toast('Switched to Vet to show you this.', { label: 'Switch back', run: () => {
+      setRole(was);
+      redrawMeds();
+    } });
+  }
+  show();
+}
+const frontPage = (m) => {
+  document.querySelector(`input[name="mode"][value="${m}"]`).checked = true;
+  applyMode();
+  showView('record');
+};
+const GO_TO = {
+  examples: () => {
+    frontPage('carer');
+    pointAt($('home-examples'));
+  },
+  made: () => {
+    openExample();
+    pointAt($('care-stamps'));
+  },
+  recent: async () => {
+    await openLibrary('recent');
+    pointAt($('recent-plans').querySelector('.saved-item, li') || $('recent-plans'));
+  },
+  saved: async () => {
+    await openLibrary('saved');
+    pointAt($('saved-plans').querySelector('.saved-item') || $('saved-plans'));
+  },
+  records: () => openLibrary('records'),
+  share: () => {
+    openExample();
+    pointAt($('care-copy'));
+  },
+  tick: () => {
+    openExample();
+    pointAt($('word-care'));
+  },
+  dates: () => {
+    openExample();
+    pointAt($('care-stamps'));
+  },
+  source: () => pointAt(openExample().querySelector('.sources').closest('.care-sec')),
+  progress: () => pointAt(openExample().querySelector('.progress-sec')),
+  meds: () => {
+    openExample();
+    openTextEdit('medications');
+  },
+  title: () => {
+    openExample();
+    openTextEdit('animal');
+  },
+  soap: () => asVet(() => {
+    frontPage('vet');
+    if ($('soap-help').hidden) $('soap-help-btn').click();
+  }),
+  vet: () => asVet(() => {
+    openExample();
+    const area = $('care-sheet').querySelector('.rx-fold');
+    if (area) area.open = true;
+    pointAt(area);
+  }),
+  privacy: () => $('privacy-dlg').showModal(),
+};
+function goTo(item) {
+  if (busy) return toast('Something is still being written. Wait for it, or tap Stop, then try again.');
+  // After Settings has closed and kept any changes.
+  els.settings.addEventListener('close', () => GO_TO[item.go](), { once: true });
+  els.settings.close('close');
+}
+{
+  const update = (u) => el('section', { class: 'update' }, [
+    el('h3', { class: 'set-title' }, [u.when, el('span', { class: 'update-v', text: u.version || __BUILD__ ? ` Version ${u.version || __BUILD__}` : '' })]),
+    el('ul', { class: 'update-list' }, u.items.map((x) =>
+      el('li', {}, [
+        el('div', {}, [el('strong', { text: x.what }), el('p', { class: 'help', text: x.how })]),
+        x.go ? el('button', { type: 'button', class: 'btn small ghost', 'aria-label': `Go to: ${x.what}`, onclick: () => goTo(x) }, 'Go to') : null,
+      ].filter(Boolean)),
+    )),
+  ]);
+  const recent = UPDATES.filter((u) => u.when === UPDATES[0].when);
+  const older = UPDATES.slice(recent.length);
+  $('pane-updates').replaceChildren(...[
+    __BUILD__ ? el('p', { class: 'update-now' }, [`You’re on version ${__BUILD__}${__BETA__ ? ' (Beta)' : ''}.`]) : null,
+    ...recent.map(update),
+    older.length ? el('details', { class: 'update-older' }, [el('summary', { text: 'Older updates' }), ...older.map(update)]) : null,
+  ].filter(Boolean));
 }
 
 /* ---------------- privacy policy (linked from the disclaimer) ---------------- */

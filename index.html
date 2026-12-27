@@ -131,7 +131,7 @@
     <p class="mode-intro" data-modes="intake">Just picked one up? Talk through the rescue: where, when, what you saw and what you did.</p>
     <p class="mode-intro" data-modes="log">Talk through today: weight, feeds, meds, toileting and anything you’re watching.</p>
     <button type="button" class="link" id="record-log-update" hidden>Log update in care register</button>
-    <p class="mode-intro" data-modes="carer" data-roles-text="carer">Describe the animal and what it needs. You get a plan another carer can follow on their own.</p>
+    <p class="mode-intro" data-modes="carer" data-roles-text="carer">To create a care plan, tap the mic to talk, or type. There are some ready-made examples below.</p>
     <p class="mode-intro" data-modes="carer" data-roles-text="vet">Talk through the animal and its treatment. Shorthand is fine. You get a plan the carer can follow on their own.</p>
     <p class="mode-intro" data-modes="mop">On a call about a found animal? Talk it through. You get a short first-aid plan and a text to send the caller until it reaches a vet or shelter.</p>
     <p class="mode-intro" data-modes="tovet">Talk through what’s been happening and what you want to ask. You get a summary the vet can read in a minute.</p>
@@ -206,6 +206,13 @@
     <div class="actions">
       <button type="button" class="btn primary" id="create">Create note</button>
     </div>
+
+    <section class="home-examples" id="home-examples" data-modes="carer" aria-labelledby="home-examples-title">
+      <h2 id="home-examples-title">Ready-made examples</h2>
+      <p class="help">Tap one to see a finished care plan. <span id="home-examples-note" hidden>They follow Victorian guidance.</span></p>
+      <ul class="home-ex-list" id="home-ex-list"></ul>
+      <button type="button" class="link" id="home-ex-all">See all ready-made plans</button>
+    </section>
   </section>
 
   <!-- 2. Working -->
@@ -607,6 +614,7 @@
       <button type="button" role="tab" class="set-tab" id="tab-standard" aria-controls="pane-standard" aria-selected="true">Standard</button>
       <button type="button" role="tab" class="set-tab" id="tab-vet" aria-controls="pane-vet" aria-selected="false" tabindex="-1" data-meds>Vet</button>
       <button type="button" role="tab" class="set-tab" id="tab-admin" aria-controls="pane-admin" aria-selected="false" tabindex="-1">Admin</button>
+      <button type="button" role="tab" class="set-tab" id="tab-updates" aria-controls="pane-updates" aria-selected="false" tabindex="-1">Updates</button>
     </div>
 
     <div class="set-pane" id="pane-standard" role="tabpanel" aria-labelledby="tab-standard">
@@ -750,6 +758,8 @@
       </div>
     </section>
     </div>
+
+    <div class="set-pane updates" id="pane-updates" role="tabpanel" aria-labelledby="tab-updates" hidden></div>
 
     <div class="set-pane" id="pane-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
         <p class="help build-id" id="build-id"></p>

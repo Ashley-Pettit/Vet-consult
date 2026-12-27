@@ -154,6 +154,17 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
 - **Out:** Excel (her layout, live VLOOKUP code columns with cached results, dropdowns, a To finish tab and the lookup tables inside), Paper form (her Word form filled in, for the shown records), Copy rows (tab-separated A to T for pasting into her sheet).
 - **Version:** Settings → Admin shows the commit the build came from (`__BUILD__`, set in `scripts/build.mjs`).
 
+## Front page examples and Settings > Updates, 27 December 2026
+
+- Both live in `src/whats-new.js`. `HOME_EXAMPLES` is the six ready-made plans shown under Create care plan (care plans
+  only, above the disclaimer); each `id` must be a plan in `src/library-plans.js`. The library itself still loads only
+  when a plan is opened.
+- `UPDATES` is the patch notes, newest first. **Add to it with every update people will notice.** The newest entry has no
+  `version` (the screen shows the version they're on), so first put the last one's commit in. `go` names an entry in
+  `GO_TO` (app.js): Settings closes, the screen opens and what changed is ringed.
+- Go to shows changes on a made-up plan (`showCare(…, 'example')`), never on someone's own. It isn't kept in Recent
+  unless it's changed. Vet-only changes switch to Vet and offer Switch back.
+
 ## Plans, Recent and the Back button, 27 December 2026
 
 - **Who made it:** `stamps.by` is "vet" or "carer" (the Carer or Vet switch, or a signed-in vet), shown as a "Vet created" or "Carer created" pill in Plans and at the top of a plan. Things made before 27 December 2026 have none: never guess it. On something shared by someone else, "Vet created" shows only if that vet was signed in to an approved account (`stamps.signed`, `fromSomeoneElse`), as anyone can pick Vet.
