@@ -3,6 +3,7 @@
 // Kept on this device. Exports to Excel (same columns as the shelter's workbook), rows to paste into that workbook,
 // and the Department's paper form (Word). Imports the shelter's own workbook.
 import { AGE, INJURY, CAUSE, FATE, SEX, SPECIES } from './records-data.js';
+import { animalWords } from './animal-title.js';
 
 export { AGE, INJURY, CAUSE, FATE, SEX, SPECIES };
 
@@ -280,12 +281,16 @@ export function recordFrom({ sheet = null, doc = null } = {}, now = new Date()) 
   let text = '';
   let caseNo = '';
   if (sheet) {
-    text = [sheet.species, sheet.animal, sheet.history, sheet.summary].filter(Boolean).join('. ');
+    const animal = animalWords(sheet);
+    text = [sheet.species, animal, sheet.history, sheet.summary].filter(Boolean).join('. ');
     caseNo = sheet.case_number || caseIn(text);
-    r.common = matchSpecies([sheet.species, sheet.animal].join(' ')) || matchSpecies(text);
+    r.common = matchSpecies([sheet.species, animal].join(' ')) || matchSpecies(text);
+    // The sex picked for the plan's title (the Department takes F or M only).
+    if (sheet.about && /^(Female|Male)$/.test(sheet.about.sex)) r.sex = sheet.about.sex[0];
     const meds = (sheet.medications || []).map((m) => m && m.name).filter(Boolean);
     if (meds.length) r.treatment = meds.join(', ');
-    const notes = [caseNo, sheet.vet_clinic].filter(Boolean).join('. ');
+    const clinics = [...new Set([sheet.vet_clinic, ...(sheet.medications || []).map((m) => m && m.clinic)].filter(Boolean))];
+    const notes = [caseNo, ...clinics].filter(Boolean).join('. ');
     if (notes) r.notes = notes;
   }
   if (doc) {

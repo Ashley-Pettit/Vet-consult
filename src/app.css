@@ -362,7 +362,6 @@ label.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; 
 .care-sec { display: flex; flex-direction: column; gap: 6px; }
 .care-sec h2 { margin: 0; font-size: 1rem; }
 .care-sec ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-.care-how { color: var(--ink); font-size: 0.95rem; }
 .care-sec.watch { background: var(--warn-soft); border-radius: 12px; padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--warn-line); }
 .care-sec.next { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; }
 .care-sec p { margin: 0; }
@@ -431,7 +430,6 @@ body[data-view="about"] .foot { display: none; }
 .answer input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; }
 
 /* Detailed carer plan */
-.care-tip { flex-basis: 100%; font-size: 0.88rem; color: var(--muted); }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 3px solid var(--leaf); display: grid; gap: 12px; }
 .timeline > li { display: flex; flex-direction: column; gap: 4px; }
 .timeline ul { margin: 0; padding-left: 18px; }
@@ -1113,9 +1111,6 @@ body[data-kb="open"] #view-record { padding-bottom: 40vh; } /* a steady amount, 
   .fp-g { color: #666; font-size: 10pt; }
   .fp-hint { margin: 2mm 0 3mm; font-size: 9pt; color: #666; }
   .fp-foot { display: grid; grid-template-columns: 1fr 70mm; gap: 3mm; }
-  .fp-urgent { background: #fbefeb; padding: 3mm 5mm; border-radius: 2mm; }
-  .fp-urgent .fp-kicker { color: var(--fp-accent); }
-  .fp-urgent ul { margin: 1mm 0 0; padding-left: 5mm; font-size: 9.5pt; }
   .fp-grid tbody th .fp-sub { display: block; font-size: 8.5pt; font-weight: 400; color: #666; }
   .fp-help { background: var(--fp-tint); padding: 3mm 5mm; border-radius: 2mm; }
   .fp-help .fp-kicker { color: var(--fp-main); }
@@ -1373,12 +1368,6 @@ textarea, input { caret-color: var(--caret); }
 .nice-chips li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 0.86rem; }
 
 /* Sources under a table: a quiet footnote set apart from what follows */
-.source-note { display: grid; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.source-label { margin: 0; font: 700 0.72rem/1.2 var(--display); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.source-note ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.source-note li { display: grid; gap: 1px; font-size: 0.86rem; line-height: 1.35; }
-.source-note a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
-.source-meta { color: var(--muted); font-size: 0.8rem; }
 
 /* Answer or change: a header, the questions that scroll, and the mic, words and Update pinned at the bottom */
 dialog.more { max-height: min(90dvh, 820px); overflow: hidden; }
@@ -1880,11 +1869,6 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
 /* History, care summary and day-by-day progress on the plan. */
 .history-sec textarea, .progress-sec textarea { min-height: 72px; font-size: 1rem; }
 .history-sec .help, .progress-sec > .help { margin: -4px 0 8px; }
-.vet-clinic { margin: 0 0 8px; }
-.med-vet { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; vertical-align: 1px; }
-.med-vet.yes { background: var(--accent-soft); color: var(--chip-ink); }
-.med-vet.no { background: var(--warn-soft); color: var(--warn); }
-.eg-meds td.eg-vet select { min-width: 64px; padding: 6px; }
 .cal { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 10px 8px; margin: 0 0 12px; max-width: 420px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cal-month { margin: 0; font-weight: 700; }
@@ -1975,3 +1959,75 @@ main, dialog, .toast { overflow-wrap: break-word; }
   .cage-paper:not(.is-print) .cp-table td:empty { display: none; }
   .cage-paper:not(.is-print) .cp-table td::before { content: attr(data-label); font-weight: 700; }
 }
+
+/* ---------------- Medications table, title prompts, SOAP explainer (Linda, December 2026) ---------------- */
+
+/* The plan's Medications table: the same columns for every medicine, and every entry wraps inside its own column. */
+.med-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.95rem; line-height: 1.4; }
+.med-table th, .med-table td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; font-weight: 400; }
+.med-table thead th { background: var(--accent-soft); color: var(--ink); font-size: 0.82rem; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+.med-table tbody th { font-weight: 700; }
+.med-table .mt-name { width: 25%; }
+.med-table .mt-how { width: 17%; }
+.med-table .mt-how_often { width: 16%; }
+.med-table .mt-how_long { width: 13%; }
+.med-table .mt-vet { width: 9%; }
+
+/* The editor's version: pick-lists, with a box to write in under the list when "Write" is picked. */
+.eg-meds { table-layout: fixed; }
+.eg-meds thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; font-size: 0.85rem; }
+.eg-meds th:nth-child(1) { width: 23%; }
+.eg-meds th:nth-child(2) { width: 20%; }
+.eg-meds th:nth-child(3) { width: 16%; }
+.eg-meds th:nth-child(4) { width: 12%; }
+.eg-meds th:nth-child(5) { width: 9.5%; }
+.eg-meds th.eg-x { width: 44px; }
+.eg-meds select, .eg-meds textarea { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 9px 8px; line-height: 1.4; }
+.eg-meds textarea { resize: none; overflow: hidden; }
+.eg-meds textarea[hidden] { display: none; }
+.eg-meds select + textarea { margin-top: 6px; }
+
+/* The title's prompts: species first, then the rest side by side. */
+.about-grid { display: grid; grid-template-columns: 1.5fr 1.2fr 1fr 1fr 0.9fr; gap: 8px; }
+.about-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.about-cell label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.about-cell input, .about-cell select { width: 100%; min-width: 0; min-height: 44px; padding: 9px 10px; }
+.about-preview { margin: 2px 0 0; overflow-wrap: anywhere; }
+.about-missing { margin: 6px 0 0; font-size: 0.92rem; color: var(--muted); }
+.about-missing .link { min-height: 32px; }
+
+/* What are SOAP notes? A tap on the ! opens it. */
+.soap-help { margin: -4px 0 0; }
+.soap-help summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-weight: 600; color: var(--accent); }
+.soap-help summary::-webkit-details-marker { display: none; }
+.soap-help summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.soap-bang { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; line-height: 1; }
+.soap-help dl { margin: 4px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.soap-help dt { font-weight: 700; }
+.soap-help dd { margin: 1px 0 10px; line-height: 1.45; }
+.soap-help dd:last-child { margin-bottom: 0; }
+
+/* The vet's prescribing box, folded away under the table. */
+.rx-fold { margin-top: 12px; border-top: 1px solid var(--line); }
+.rx-fold > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--muted); }
+.rx-fold > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.rx-fold > summary::-webkit-details-marker { display: none; }
+.rx-fold > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.rx-fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.rx-fold .rxbox { margin-top: 0; }
+ul.sources { list-style: none; padding-left: 0; }
+
+@media (max-width: 719px) {
+  /* Phones: one card a medicine, the same lines in the same order. */
+  .med-table, .med-table tbody { display: block; }
+  .med-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .med-table tr { display: block; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .med-table tbody th { display: block; width: auto; border: 0; padding: 10px 12px; background: var(--accent-soft); }
+  .med-table td { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 10px; width: auto; border: 0; border-top: 1px solid var(--line); padding: 8px 12px; }
+  .med-table td::before { content: attr(data-label); color: var(--muted); font-size: 0.88rem; }
+  .med-table .mt-name, .med-table .mt-how, .med-table .mt-how_often, .med-table .mt-how_long, .med-table .mt-vet { width: auto; }
+  .eg-meds { table-layout: auto; }
+  .about-grid { grid-template-columns: 1fr 1fr; }
+  .about-species { grid-column: 1 / -1; }
+}
+@media print { .about-missing, .rx-fold, .meds-acts { display: none !important; } }

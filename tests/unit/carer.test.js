@@ -45,15 +45,15 @@ test('normalise drops invented source ids and keeps release for wildlife only', 
   assert.deepEqual(dom.release, { before: [], ready_when: [], target_weight: '', how: [], where: '' });
 });
 
-test('plain text plan: release, escalation and Based on, no reporting to the vet', async () => {
+test('plain text plan: release, escalation and one source (the state’s code of practice), no reporting to the vet', async () => {
   const t = careSheetText(normaliseCareSheet({ ...EXAMPLE_CARER_PLAN, sources: ['vic-shelter-foster-carer-authorisation'] }, SOURCE_IDS()), lookupSource);
   assert.match(t, /^Care plan - Ringtail possum joey \(female\)/);
   assert.match(t, /Release\nRelease checklist:\n\[ \] /);
   const { AI_NOTES } = await import('../../src/note.js');
   assert.ok(AI_NOTES.some((n) => t.includes(n)));
   assert.match(t, /Where: Back near where she was found in Wonthaggi/);
-  assert.match(t, /Based on\n- Wildlife shelters and foster carers/);
-  assert.match(t, /https:\/\/vic\.gov\.au\//);
+  assert.match(t, /Source\n- Code of Practice for the Welfare of Wildlife During Rehabilitation \(Agriculture Victoria\): https:\/\/agriculture\.vic\.gov\.au\/\S+$/);
+  assert.doesNotMatch(t, /Wildlife shelters and foster carers|NSW/);
   assert.doesNotMatch(t, /message the|report to the vet|keep the clinic updated/i);
 });
 

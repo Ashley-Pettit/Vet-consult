@@ -4,7 +4,7 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import pdfFonts from 'pdfmake/build/vfs_fonts.js';
 import { LOGO_PNG_BASE64 } from './brand-logo.js';
-import { THEMES } from './word.js';
+import { THEMES, TICK_HINT } from './word.js';
 import { formatDate } from './note.js';
 import { stampText, stampMeta } from './stamps.js';
 import { region } from './region.js';
@@ -57,7 +57,7 @@ export async function buildPdf(model, { preparedBy = '', date = new Date(), temp
       { canvas: [{ type: 'rect', x: 0, y: 0, w: size.width, h: 30, color: OLIVE }] },
       ...(t.logo ? [{ image: LOGO, width: 18, absolutePosition: { x: SIDE, y: 6 } }] : []),
       { text: brandName, color: '#FFFFFF', bold: true, fontSize: 8, characterSpacing: 1.5, absolutePosition: { x: SIDE + (t.logo ? 26 : 0), y: 11 } },
-      { text: String(model.docType || '').toUpperCase(), color: '#FFFFFF', fontSize: 7, characterSpacing: 1, alignment: 'right', absolutePosition: { x: 0, y: 12 }, margin: [0, 0, SIDE, 0] },
+      { text: String(model.docType || '').toUpperCase(), color: '#FFFFFF', fontSize: 7, characterSpacing: 1, alignment: 'right', absolutePosition: { x: -SIDE, y: 12 } },
     ];
   };
 
@@ -175,11 +175,12 @@ export async function buildPdf(model, { preparedBy = '', date = new Date(), temp
       if (b.itemsAfter) (b.items || []).forEach((x) => parts.push(item(x)));
       (b.labels || []).forEach((l) => parts.push(label(l)));
       if (b.note && !b.noteFirst) parts.push({ text: b.note, italics: true, color: MUTED, fontSize: 8, margin: [0, 2, 0, 0] });
-      // A heading never sits alone at the bottom of a page.
-      content.push({ stack: parts.slice(0, 2), unbreakable: true }, ...parts.slice(2));
+      // A heading never sits alone at the bottom of a page, and a table marked keep stays in one piece with it.
+      if (b.table && b.table.keep) content.push({ stack: parts, unbreakable: true });
+      else content.push({ stack: parts.slice(0, 2), unbreakable: true }, ...parts.slice(2));
     }
     if (model.sources && model.sources.length) {
-      content.push(heading('Based on'));
+      content.push(heading(model.sources.length > 1 ? 'Sources' : 'Source'));
       model.sources.forEach((s) => content.push({ columns: [{ width: 12, text: '•', color: OLIVE }, { text: [s.url ? { text: s.title, link: s.url, color: OLIVE, decoration: 'underline' } : { text: s.title }, { text: ` (${s.publisher})`, color: MUTED }], fontSize: 8 }], margin: [6, 0, 0, 2] }));
     }
   }
@@ -225,12 +226,12 @@ function tickSheet(ts, title, { OLIVE, TERRA, TINT, t, first }) {
   const days = ts.days;
   const rows = sheetRows(ts);
   // Rows shrink a little for longer job lists, so the sheet always fits one landscape page.
-  const extra = ts.help && ts.help.items.length ? Math.max(0, ts.help.items.length - 3) * 12 : 0;
-  const rowH = Math.max(20, Math.min(36, Math.floor((175 - extra) / Math.max(1, rows.length))));
+  const help = ts.help && ts.help.items.length ? ts.help : null;
+  const extra = help ? Math.max(0, help.items.length - 3) * 12 : 0;
+  // The daily sheet has the room its help boxes used to take.
+  const rowH = help ? Math.max(20, Math.min(36, Math.floor((175 - extra) / Math.max(1, rows.length)))) : Math.max(24, Math.min(44, Math.floor(260 / Math.max(1, rows.length))));
   const dayW = (A4.h - 2 * SIDE - 150) / days - 8; // usable width of one day's cell
   const box = (fill) => ({ canvas: [{ type: 'rect', x: Math.max(0, (dayW - 12) / 2), y: (rowH - 12) / 2 - 2, w: 12, h: 12, lineWidth: 0.9, lineColor: '#8A938A' }], fillColor: fill });
-  const urgent = (ts.urgent || []).slice(0, 3);
-  const help = ts.help && ts.help.items.length ? ts.help : null;
   const mid = (h) => Math.max(2, (rowH - h) / 2);
   const write = (label, fill) => ({ text: label, color: MUTED, fontSize: 8.5, alignment: 'center', margin: [0, mid(18), 0, 0], fillColor: fill });
   const cellFor = (r, fill) => (r.cell === 'g' ? write('_____ g', fill) : r.cell === 'ml' ? write('_____ mL', fill) : r.cell === 'text' ? { text: '', fillColor: fill } : box(fill));
@@ -244,24 +245,20 @@ function tickSheet(ts, title, { OLIVE, TERRA, TINT, t, first }) {
           { text: title, color: '#FFFFFF', bold: true, fontSize: 14 },
         ] },
         { fillColor: OLIVE, margin: [10, 14, 10, 8], stack: [
-          { text: 'Week starting  ____ / ____ / ______', color: '#FFFFFF', fontSize: 8.5, margin: [0, 0, 0, 6] },
-          { text: 'Carer  ______________________________', color: '#FFFFFF', fontSize: 8.5 },
+          { text: 'Week starting ____ / ____ / ______', color: '#FFFFFF', fontSize: 8.5, margin: [0, 0, 0, 6] },
+          { text: 'Carer ______________________________', color: '#FFFFFF', fontSize: 8.5 },
         ] },
       ]] },
       layout: 'noBorders',
       margin: [0, 0, 0, 8],
     },
-    {
+    // The feeding chart also says how to feed, with the emergency line. The daily tick sheet is only the day's jobs.
+    ...(help ? [{
       table: { widths: ['*', 230], body: [[
-        help
-          ? { fillColor: TINT, margin: [8, 6, 8, 6], stack: [
-              { text: help.title.toUpperCase(), bold: true, color: OLIVE, fontSize: 7.5, margin: [0, 0, 0, 3] },
-              ...help.items.map((x) => ({ text: `•  ${x}`, fontSize: 8.5, margin: [0, 0, 0, 1] })),
-            ] }
-          : { fillColor: '#FBEFEB', margin: [8, 6, 8, 6], stack: [
-              { text: 'GET VET HELP STRAIGHT AWAY IF', bold: true, color: TERRA, fontSize: 7.5, margin: [0, 0, 0, 3] },
-              ...(urgent.length ? urgent : ['It is cold, limp, not feeding or breathing with effort']).map((x) => ({ text: `•  ${x}`, fontSize: 8.5 })),
-            ] },
+        { fillColor: TINT, margin: [8, 6, 8, 6], stack: [
+          { text: help.title.toUpperCase(), bold: true, color: OLIVE, fontSize: 7.5, margin: [0, 0, 0, 3] },
+          ...help.items.map((x) => ({ text: `•  ${x}`, fontSize: 8.5, margin: [0, 0, 0, 1] })),
+        ] },
         { fillColor: TINT, margin: [8, 6, 8, 6], stack: [
           { text: 'WILDLIFE EMERGENCIES', bold: true, color: OLIVE, fontSize: 7.5, margin: [0, 0, 0, 3] },
           { text: region().hotline, bold: true, fontSize: 9 },
@@ -270,11 +267,11 @@ function tickSheet(ts, title, { OLIVE, TERRA, TINT, t, first }) {
       ]] },
       layout: 'noBorders',
       margin: [0, 0, 0, 8],
-    },
+    }] : []),
     {
       table: {
         widths: [150, ...Array.from({ length: days }, () => '*')],
-        heights: (i) => (i === 0 ? 28 : i <= rows.length ? rowH : i === rows.length + 1 ? 20 : 30),
+        heights: (i) => (i === 0 ? 28 : i <= rows.length ? rowH : !help ? 60 : i === rows.length + 1 ? 20 : 30),
         body: [
           [{ text: 'EACH DAY', bold: true, color: OLIVE, fontSize: 7.5, fillColor: TINT, margin: [4, 9, 0, 0] }, ...Array.from({ length: days }, (_, d) => ({ stack: [{ text: `Day ${d + 1}`, bold: true, fontSize: 9 }, { text: '__ / __', color: MUTED, fontSize: 7 }], alignment: 'center', fillColor: TINT, margin: [0, 3, 0, 0] }))],
           ...rows.map((r, i) => {
@@ -284,13 +281,13 @@ function tickSheet(ts, title, { OLIVE, TERRA, TINT, t, first }) {
               ...Array.from({ length: days }, () => cellFor(r, fill)),
             ];
           }),
-          [{ text: 'Initials', bold: true, color: MUTED, fontSize: 8, margin: [4, 5, 0, 0] }, ...Array.from({ length: days }, () => ({ text: '' }))],
+          ...(help ? [[{ text: 'Initials', bold: true, color: MUTED, fontSize: 8, margin: [4, 5, 0, 0] }, ...Array.from({ length: days }, () => ({ text: '' }))]] : []),
           [{ text: 'Notes', bold: true, color: MUTED, fontSize: 8, margin: [4, 5, 0, 0] }, ...Array.from({ length: days }, () => ({ text: '' }))],
         ],
       },
       layout: { hLineColor: () => '#B9C0B6', vLineColor: () => '#B9C0B6', hLineWidth: () => 0.6, vLineWidth: () => 0.6 },
     },
-    { text: ts.hint || 'Tick each box when it is done, and initial the day. Stick this on the fridge or the enclosure.', color: MUTED, fontSize: 7.5, margin: [0, 4, 0, 0] },
+    { text: ts.hint || TICK_HINT, color: MUTED, fontSize: 7.5, margin: [0, 4, 0, 0] },
   ];
 }
 

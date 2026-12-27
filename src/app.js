@@ -14,13 +14,13 @@ import { preparePhoto, isPhoto, MAX_PHOTOS, thumbnailDataUrl } from './photos.js
 import { cageRecord, withEntry, normaliseLog, qrSvg, entryTime, ATE, WEE, POO, MOOD, STATUSES, grams, showWeight, cageModel, entryCells, medLabel } from './cage.js';
 import { ABOUT_HTML } from './about.js';
 import { lookupSource, sourcesForPrompt, SOURCE_IDS, animalTags } from './sources.js';
-import { region, setRegion, BIRD_FLU_SIGNS, MAMMAL_FLU_SIGNS } from './region.js';
+import { region, setRegion, planSources, BIRD_FLU_SIGNS, MAMMAL_FLU_SIGNS } from './region.js';
 import { petBirdSourcesForPrompt } from './sources-petbirds-qld.js';
 import { rangesFor, rangesForAnimal } from './species-ranges.js';
 import { careVideoFor, watchUrl, videoHost, embedUrl, thumbUrl } from './videos.js';
 import { groupsIn, factsFor, namedAnimal } from './species-vet.js';
 import { SPECIES_CARE } from './species-care.js';
-import { docModel, careModel, noteModel, wordFileName, THEMES } from './word.js';
+import { docModel, careModel, noteModel, wordFileName, THEMES, TICK_HINT } from './word.js';
 // PDF printouts (same layout as Word): the website loads the PDF maker only when PDF is tapped. The version inside
 // Claude is one file that loads all at once, so it leaves PDF out to stay quick to open.
 const buildPdf = __NO_PDF__ ? null : async (...args) => (await import('./pdf.js')).buildPdf(...args);
@@ -107,6 +107,8 @@ import {
 import { chartByKey } from './feeding.js';
 import { appLink, shortPlanLink, unpackPlan, linkCode, linkId, shortLink, fetchSharedPlan, storePlan, reviewLink, updateSharedPlan, cageLink, cageHash } from './sharelink.js';
 import { vetLabel, drName, medsKey, changedParts } from './plan-changes.js';
+import { MED_COLS, MED_CHOICES, asSaid, medWords } from './meds-table.js';
+import { ABOUT_FIELDS, SEXES, aboutFor, aboutMissing, animalWords, titleFrom, cleanAbout, withAbout, withoutName } from './animal-title.js';
 import { stampNew, stampEdited, stampShared, stampRows, stampText, dateTime, cleanStamps, keepStamps, unbroken } from './stamps.js';
 import { account, admin, accountError } from './account.js';
 import { rxFromPlan, rxModel, rxProblems, animalFacts } from './rx.js';
@@ -1081,7 +1083,7 @@ const MODE_TEXT = {
   media: { button: 'Draft statement', placeholder: 'The story, how the animal is doing, and what the public should do.' },
   polish: { button: 'Polish notes', placeholder: 'Jot your notes. Shorthand is fine.' },
   vet: { button: 'Create SOAP notes', placeholder: 'Talk or type the consult.' },
-  carer: { button: 'Create care plan', placeholder: 'The animal, its condition, meds and care needs.' },
+  carer: { button: 'Create care plan', placeholder: 'Species, age, sex, name and weight, then its condition, meds and care needs.' },
   cage: { button: 'Create intake chart', placeholder: 'Add a photo, then a few words: ID, species, why it’s here, findings and treatment.' },
   intake: { button: 'Create record', placeholder: 'Case number, the animal, where it was found and its condition.' },
   log: { button: 'Create log', placeholder: 'Weight, feeds, meds, toileting and behaviour.' },
@@ -1885,6 +1887,9 @@ async function amend(target, change) {
     // Only the changed parts come back: merge them into what's on screen.
     if (isCare) {
       const sheet = settleRehydration(current, syncCareWeights(current, normaliseCareSheet(mergeCareAmend(careForAmend(current), reply), fromLibrary ? null : SOURCE_IDS())));
+      // Medicines already in the table stay as they were typed; one the change added or altered keeps to what was said.
+      const typed = current.medications.map((m) => JSON.stringify(m));
+      sheet.medications = sheet.medications.map((m) => (typed.includes(JSON.stringify(m)) ? m : asSaid(m, `${change} ${typed.join(' ')}`)));
       return await carePlanChanged(sheet, 'Updated.');
     } else {
       const d = keepCage(current, stampEdited(normaliseDocFor(currentDoc.kind, mergeAmend(current, reply)), current));
@@ -2061,7 +2066,12 @@ function refreshSaveBtn() {
 }
 const planName = () => els.careTitle.textContent.replace(/\u00a0/g, ' ').replace(/^(Care plan|Care at home)\s*(?::|\s-)\s*/i, '').trim() || 'Care plan';
 function updateSavedPlan(sheet) {
-  return savedId ? store.updateSaved(savedId, { sheet, savedAt: Date.now() }) : false;
+  if (!savedId) return false;
+  // Its name in Plans follows the title, unless they've given it a name of their own.
+  const entry = savedEntry();
+  const was = entry && entry.sheet ? String(entry.sheet.animal || '') : '';
+  const follows = was && sheet.animal !== was && entry.name.replace(/^care plan\s*[:-]\s*/i, '').replace(/ \(my version\)$/, '') === was.slice(0, 80);
+  return store.updateSaved(savedId, { sheet, savedAt: Date.now(), ...(follows ? { name: String(sheet.animal).slice(0, 80) } : {}) });
 }
 $('care-save').addEventListener('click', () => {
   if (!careSheet) return;
@@ -2165,7 +2175,31 @@ $('care-reset').addEventListener('click', () => {
 });
 
 // Edit plan: the plan as it reads, to change directly. Text boxes, one item per line; medicines and rehydration amounts as tables.
-const MED_COLS = [['name', 'Medication'], ['how', 'How'], ['how_often', 'How often'], ['how_long', 'How long'], ['vet', 'Vet (Y/N)'], ['tip', 'Tip']];
+// A pick-list with "Write" at the end, which opens a box to type anything that isn't on the list. What someone typed
+// stays in the box if they pick something else, and only what's showing is saved.
+const WRITE = 'write';
+function pickOrWrite(name, value, label, max) {
+  const choices = MED_CHOICES[name];
+  const known = !value || choices.includes(value);
+  const pick = el('select', { 'aria-label': label }, [['', '-'], ...choices.map((c) => [c, c]), [WRITE, 'Write']].map(([v, t]) => el('option', { value: v, text: t })));
+  pick.value = known ? value || '' : WRITE;
+  // Long entries wrap, so the whole of it can be read.
+  const box = el('textarea', { rows: '1', maxlength: String(max), 'aria-label': `${label}: write it`, placeholder: 'Write it here', hidden: known ? '' : null });
+  box.value = known ? '' : value;
+  const kept = el('input', { type: 'hidden', name, value: value || '' });
+  const keep = () => {
+    kept.value = pick.value === WRITE ? box.value.replace(/\s+/g, ' ').trim() : pick.value;
+    growBox(box);
+  };
+  pick.addEventListener('change', () => {
+    box.hidden = pick.value !== WRITE;
+    keep();
+    if (!box.hidden) box.focus();
+  });
+  box.addEventListener('input', keep);
+  if (!known) requestAnimationFrame(() => growBox(box));
+  return [pick, box, kept];
+}
 const vetSelect = (value, label) => {
   const box = el('select', { name: 'vet', 'aria-label': label }, [['', '-'], ['Y', 'Y'], ['N', 'N']].map(([v, t]) => el('option', { value: v, text: t })));
   box.value = value === 'Y' || value === 'N' ? value : '';
@@ -2178,7 +2212,16 @@ const gridInput = (name, value, label, extra = {}) => el('input', { type: 'text'
 function medRow(m = {}) {
   const del = el('button', { type: 'button', class: 'eg-del', 'aria-label': `Remove ${m.name || 'this medicine'}`, title: 'Remove', onclick: (e) => e.currentTarget.closest('tr').remove() });
   del.innerHTML = X_ICON;
-  return el('tr', {}, [...MED_COLS.map(([k, label]) => el('td', { 'data-label': label, ...(k === 'vet' ? { class: 'eg-vet' } : {}) }, [k === 'vet' ? vetSelect(m.vet, `${m.name || 'Medicine'}: prescribed by a vet, Y or N`) : gridInput(k, m[k], label, { maxlength: k === 'name' || k === 'how_long' ? '120' : '300' })])), el('td', { class: 'eg-x' }, [del])]);
+  // Names and clinics wrap too, rather than running out of sight in a one-line box.
+  const words = (k, label) => {
+    const box = el('textarea', { name: k, rows: '1', maxlength: '120', 'aria-label': label, autocomplete: 'off' });
+    box.value = m[k] || '';
+    box.addEventListener('input', () => growBox(box));
+    requestAnimationFrame(() => growBox(box));
+    return [box];
+  };
+  const cell = (k, label) => (k === 'vet' ? [vetSelect(m.vet, `${m.name || 'Medicine'}: prescribed by a vet, Y or N`)] : MED_CHOICES[k] ? pickOrWrite(k, m[k], label, k === 'how_long' ? 120 : 160) : words(k, label));
+  return el('tr', {}, [...MED_COLS.map(([k, label]) => el('td', { 'data-label': label, class: `eg-${k}` }, cell(k, label))), el('td', { class: 'eg-x' }, [del])]);
 }
 function medGrid(c) {
   const body = el('tbody', {}, (c.medications.length ? c.medications : [{}]).map(medRow));
@@ -2186,7 +2229,7 @@ function medGrid(c) {
     el('div', { class: 'eg-wrap' }, [
       el('table', { class: 'edit-grid eg-meds' }, [el('thead', {}, [el('tr', {}, [...MED_COLS.map(([, h]) => el('th', { scope: 'col', text: h })), el('th', { class: 'eg-x' }, [el('span', { class: 'sr-only', text: 'Remove' })])])]), body]),
     ]),
-    el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow(); body.append(tr); tr.querySelector('input').focus(); } }, '+ Add a medicine'),
+    el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow(); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
   ];
 }
 function rehyGrid(c) {
@@ -2202,8 +2245,34 @@ function rehyGrid(c) {
     reset,
   ];
 }
+// The title's prompts, so every plan captures the same details. Only what's filled in shows, in the title.
+function aboutGrid(c) {
+  const start = aboutFor(c);
+  const preview = el('p', { class: 'about-preview', 'aria-live': 'polite' });
+  const grid = el('div', { class: 'about-grid', 'data-start': JSON.stringify(start) });
+  const read = () => Object.fromEntries(ABOUT_FIELDS.map(([k]) => [k, grid.querySelector(`[name="${k}"]`).value]));
+  const show = () => {
+    // Untouched, the plan keeps the title it has.
+    const now = read();
+    const same = ABOUT_FIELDS.every(([k]) => now[k].trim() === start[k]);
+    const title = same ? c.animal : titleFrom(cleanAbout(now) || {}) || c.animal;
+    preview.replaceChildren(el('strong', { text: 'Title: ' }), keepBrackets(`Care plan - ${title || 'wildlife in care'}`));
+  };
+  for (const [k, label, eg, max] of ABOUT_FIELDS) {
+    const id = `edit-about-${k}`;
+    const box = k === 'sex'
+      ? el('select', { id, name: k }, [['', '-'], ...SEXES.map((x) => [x, x])].map(([v, t]) => el('option', { value: v, text: t })))
+      : el('input', { id, name: k, type: 'text', maxlength: String(max), autocomplete: 'off', placeholder: eg });
+    box.value = start[k];
+    box.addEventListener(k === 'sex' ? 'change' : 'input', show);
+    grid.append(el('div', { class: `about-cell about-${k}` }, [el('label', { for: id, text: label }), box]));
+  }
+  show();
+  return [grid, preview];
+}
 let editBase = '';
-function openTextEdit() {
+/** Open the editor; `at` names the part to start on ('medications', or 'animal' for the title's first blank). */
+function openTextEdit(at = '') {
   if (!careSheet) return;
   const text = planToText(careSheet);
   const rehydrating = Boolean(careSheet.rehydration && careSheet.rehydration.needed);
@@ -2212,12 +2281,20 @@ function openTextEdit() {
       const id = `edit-${key.replace('.', '-')}`;
       const hintEl = hint ? el('p', { class: 'help', id: `${id}-hint`, text: hint }) : null;
       const described = hint ? { 'aria-describedby': `${id}-hint` } : {};
+      const prompts = key === 'animal' && careSheet.kind === 'wildlife';
+      if (prompts) {
+        return el('div', { class: 'field', role: 'group', 'aria-labelledby': `${id}-label` }, [
+          el('p', { class: 'eg-label', id: `${id}-label`, text: 'Animal details' }),
+          el('p', { class: 'help', text: 'These make the plan’s title. Only what you fill in shows.' }),
+          ...aboutGrid(careSheet),
+        ]);
+      }
       if (key === 'medications' || key === 'rehydration.table') {
         const grid = key === 'medications' ? medGrid(careSheet) : rehyGrid(careSheet);
         return el('div', { class: 'field', role: 'group', 'aria-labelledby': `${id}-label`, ...described }, [el('p', { class: 'eg-label', id: `${id}-label`, text: label }), hintEl, ...grid].filter(Boolean));
       }
       let box;
-      if (key === 'animal' || key === 'vet_clinic') box = el('input', { id, type: 'text', 'data-part': key, maxlength: key === 'animal' ? '80' : '120', ...described });
+      if (key === 'animal') box = el('input', { id, type: 'text', 'data-part': key, maxlength: '80', ...described });
       else {
         // Tall enough for the text as it wraps on a phone (about 40 characters a line), within reason.
         const rows = text[key].split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 1);
@@ -2229,23 +2306,34 @@ function openTextEdit() {
   );
   editBase = JSON.stringify(editedSheet());
   showView('edit');
-  $('edit-title').focus();
+  // Straight to the part that was tapped, otherwise the top.
+  const blank = [...$('edit-form').querySelectorAll('.about-grid input, .about-grid select')].find((x) => !x.value);
+  const start = at === 'medications' ? $('edit-form').querySelector('.eg-meds [name="name"]') : at === 'animal' ? blank : null;
+  if (!start) return $('edit-title').focus();
+  start.closest('.field').scrollIntoView({ block: 'start' });
+  start.focus({ preventScroll: true });
 }
 /** The plan with what's in the editor. */
 function editedSheet() {
   const form = $('edit-form');
   const text = Object.fromEntries([...form.querySelectorAll('[data-part]')].map((t) => [t.dataset.part, t.value]));
   let sheet = textToPlan(careSheet, text);
+  // The title is rebuilt only when one of its details was changed.
+  const about = form.querySelector('.about-grid');
+  if (about) {
+    const now = Object.fromEntries(ABOUT_FIELDS.map(([k]) => [k, about.querySelector(`[name="${k}"]`).value.trim()]));
+    if (JSON.stringify(now) !== about.dataset.start) sheet = withAbout(sheet, now);
+  }
   const meds = form.querySelector('.eg-meds');
   if (meds) {
-    const rows = [...meds.tBodies[0].rows].map((tr) => Object.fromEntries(MED_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value.trim()])));
+    const rows = [...meds.tBodies[0].rows].map((tr) => Object.fromEntries(MED_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value.replace(/\s+/g, ' ').trim()])));
     sheet = { ...sheet, medications: rows.filter((m) => MED_COLS.some(([k]) => k !== 'vet' && m[k])) };
   }
   const rehy = form.querySelector('.eg-rehy');
   if (rehy) sheet = setRehydrationRows(sheet, [...rehy.tBodies[0].rows].map((tr) => ({ day: Number(tr.dataset.day), ...Object.fromEntries(REHY_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value])) })));
   return normaliseCareSheet(sheet, null);
 }
-$('care-edit').addEventListener('click', openTextEdit);
+$('care-edit').addEventListener('click', () => openTextEdit());
 const leaveEdit = () => showView('care');
 $('edit-back').addEventListener('click', leaveEdit);
 $('edit-cancel').addEventListener('click', leaveEdit);
@@ -2308,18 +2396,6 @@ function videoSection(v) {
   return el('section', { class: 'care-sec video' }, [el('h2', { text: 'Watch' }), info, warn, box]);
 }
 
-/** Where figures come from: a small footnote, one source a line, the title linked and the publisher and date quiet. */
-function sourceNote(sources) {
-  if (!sources || !sources.length) return null;
-  return el('div', { class: 'source-note' }, [
-    el('p', { class: 'source-label', text: sources.length > 1 ? 'Sources' : 'Source' }),
-    el('ul', {}, sources.map((x) => el('li', {}, [
-      x.url ? el('a', { href: x.url, target: '_blank', rel: 'noopener', text: x.title }) : el('span', { text: x.title }),
-      el('span', { class: 'source-meta', text: [x.publisher, x.date && !/no date/i.test(x.date) ? x.date : ''].filter(Boolean).join(', ') }),
-    ]))),
-  ]);
-}
-
 // Normal ranges and pouch / enclosure temperatures for the species, shown from the checked table (never from Claude).
 function rangesSection(id, context = '') {
   const g = id ? rangesForAnimal(id, region().code, context) : null;
@@ -2331,7 +2407,6 @@ function rangesSection(id, context = '') {
     g.warmth.length ? el('h3', { text: g.reptile ? 'Temperatures' : 'Pouch or enclosure temperature' }) : null,
     g.warmth.length ? el('div', { class: 'grid' }, rows(g.warmth)) : null,
     g.notes.length ? el('ul', {}, g.notes.map((x) => el('li', { text: x }))) : null,
-    sourceNote(g.sources),
   ]);
 }
 
@@ -2360,7 +2435,7 @@ function rehydrationSection(r) {
 // unreliable, and a home-screen app often can't print at all); inside Claude, where there's no printing, it's a Word file.
 function fridgeModel(c) {
   const days = Math.min(c.log_days || 7, 14);
-  return { docType: 'Daily tick sheet', title: els.careTitle.textContent.replace(/\u00a0/g, ' '), blocks: [], fridgeOnly: true, tickSheet: { items: c.daily_checks, days, urgent: c.escalate.urgent } };
+  return { docType: 'Daily tick sheet', title: els.careTitle.textContent.replace(/\u00a0/g, ' '), blocks: [], fridgeOnly: true, tickSheet: { items: c.daily_checks, days } };
 }
 const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 const shortLine = (x, n = 150) => (x.length <= n ? x : `${x.slice(0, n).replace(/[\s,;:]+\S*$/, '')}…`);
@@ -2399,7 +2474,6 @@ function feedChartModel(c) {
       kicker: 'Feeding chart',
       items: rows,
       days: 7,
-      urgent: c.escalate.urgent,
       help: { title: f && (a?.product || f.what) ? `How to feed: ${a?.product || f.what}` : 'How to feed', items: help },
       hint: milk ? 'Write how much was taken at each feed. Weigh at the same time each morning, before the first feed.' : 'Tick each feed when it is done, and initial the day. Stick this on the fridge or the enclosure.',
     },
@@ -2422,7 +2496,7 @@ function sheetHtml(m) {
           el('h1', { text: m.title }),
         ]),
       ]),
-      el('div', { class: 'fp-blanks' }, [el('p', { text: 'Week starting  ____ / ____ / ______' }), el('p', { text: 'Carer  ______________________' })]),
+      el('div', { class: 'fp-blanks' }, [el('p', { text: 'Week starting ____ / ____ / ______' }), el('p', { text: 'Carer ______________________' })]),
     ]),
     el('table', { class: `fp-grid${rows.length > 7 ? ' fp-tighter' : rows.length > 5 ? ' fp-tight' : ''}` }, [
       el('thead', {}, [el('tr', {}, [
@@ -2431,18 +2505,14 @@ function sheetHtml(m) {
       ])]),
       el('tbody', {}, [
         ...rows.map((r) => el('tr', {}, [el('th', {}, [r.label, r.sub ? el('span', { class: 'fp-sub', text: r.sub }) : null]), ...Array.from({ length: days }, () => el('td', {}, cellFor(r)))])),
-        el('tr', { class: 'fp-blank' }, [el('th', { text: 'Initials' }), ...Array.from({ length: days }, () => el('td'))]),
+        help ? el('tr', { class: 'fp-blank' }, [el('th', { text: 'Initials' }), ...Array.from({ length: days }, () => el('td'))]) : null,
         el('tr', { class: 'fp-blank fp-notes' }, [el('th', { text: 'Notes' }), ...Array.from({ length: days }, () => el('td'))]),
       ]),
     ]),
-    el('p', { class: 'fp-hint', text: ts.hint || 'Tick each box when it is done, and initial the day. Stick this on the fridge or the enclosure.' }),
-    el('footer', { class: 'fp-foot' }, [
-      help
-        ? el('div', { class: 'fp-help' }, [el('p', { class: 'fp-kicker', text: help.title }), el('ul', {}, help.items.map((x) => el('li', { text: x })))])
-        : el('div', { class: 'fp-urgent' }, [
-            el('p', { class: 'fp-kicker', text: 'Get vet help straight away if' }),
-            el('ul', {}, (ts.urgent.length ? ts.urgent.slice(0, 3) : ['It is cold, limp, not feeding or breathing with effort']).map((x) => el('li', { text: x }))),
-          ]),
+    el('p', { class: 'fp-hint', text: ts.hint || TICK_HINT }),
+    // The feeding chart ends with how to feed and the emergency line. The daily tick sheet is only the day's jobs.
+    help && el('footer', { class: 'fp-foot' }, [
+      el('div', { class: 'fp-help' }, [el('p', { class: 'fp-kicker', text: help.title }), el('ul', {}, help.items.map((x) => el('li', { text: x })))]),
       el('div', { class: 'fp-sos' }, [
         el('p', { class: 'fp-kicker', text: 'Wildlife emergencies' }),
         el('p', { text: region().hotline }),
@@ -2591,7 +2661,7 @@ function pigeonFact(text) {
 // to do in the chosen state, folded away until needed.
 const FLU_MAMMAL = /\b(seals?|sea ?lions?|dolphins?|(?<!flying[- ])fox(es)?|quolls?|tasmanian devils?)\b/i;
 function birdFluSection(c) {
-  const who = `${c.animal} ${c.species}`;
+  const who = `${animalWords(c)} ${c.species}`;
   const bird = animalTags(who).has('bird');
   if (!bird && !FLU_MAMMAL.test(who)) return null;
   const f = region().birdFlu;
@@ -2616,6 +2686,15 @@ function loadTicks(c) {
     return new Set(JSON.parse(localStorage.getItem(tickKey(c)) || '[]'));
   } catch {
     return new Set();
+  }
+}
+function moveTicks(from, to) {
+  if (tickKey(from) === tickKey(to)) return;
+  try {
+    const ticks = localStorage.getItem(tickKey(from));
+    if (ticks && !localStorage.getItem(tickKey(to))) localStorage.setItem(tickKey(to), ticks);
+  } catch {
+    /* the sheet just starts clear */
   }
 }
 function setTick(c, id, now) {
@@ -2682,8 +2761,9 @@ function tickDays(c, days) {
   return el('div', { class: 'tick-mobile' }, [el('p', { class: 'day-label', text: 'Day' }), pills, title, list]);
 }
 
-// Headings wrap in balanced lines; keep a short bracketed part together so "(juvenile wombat)" never splits across lines.
-const keepBrackets = (t) => String(t).replace(/\([^()]{1,14}\)/g, (m) => m.replace(/ /g, '\u00a0'));
+// Headings wrap in balanced lines; keep a short bracketed part together so "(juvenile wombat)" never splits across
+// lines, and a weight with its unit ("7 kg").
+const keepBrackets = (t) => String(t).replace(/\([^()]{1,14}\)/g, (m) => m.replace(/ /g, '\u00a0')).replace(/(\d) (?=(?:kg|g|mL)\b)/g, '$1\u00a0');
 // A plan to leave the animal where it is (a brush-turkey chick, a fledgling with its parents) needs no ranges or tick sheet.
 const leaveIt = (c) => (Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length && !(c.feed_calc && c.feed_calc.applies);
 function renderCare(c) {
@@ -2692,6 +2772,11 @@ function renderCare(c) {
   els.careTitle.textContent = keepBrackets(c.kind === 'wildlife' ? `Care plan - ${name || 'wildlife in care'}` : `Caring for ${name || 'your animal'} at home`);
   // The case number box, for wildlife: filled from the words if it was said, otherwise typed in.
   $('care-case-box').hidden = c.kind !== 'wildlife';
+  // What the title is still missing, for the person's own plan (a ready-made plan is for no animal in particular).
+  const entry = savedEntry();
+  const missing = c.kind === 'wildlife' && careFrom !== 'library' && !leaveIt(c) && !(entry && entry.shared) ? aboutMissing(c) : [];
+  $('care-about').hidden = !missing.length;
+  $('care-about-text').textContent = missing.length ? `Not in the title yet: ${missing.join(', ').toLowerCase()}.` : '';
   $('care-case-label').textContent = region().caseLabel;
   $('care-case').placeholder = region().casePlaceholder || '';
   $('care-case').value = c.case_number || '';
@@ -2736,15 +2821,16 @@ function renderCare(c) {
         r.where ? el('div', {}, [el('h3', { text: 'Where' }), el('p', { text: r.where })]) : null,
       ])
     : null;
-  const refs = c.sources.map(lookupSource).filter(Boolean);
+  // One list of sources, at the end: for wildlife, the chosen state's code of practice.
+  const refs = planSources(c, lookupSource);
   els.careSheet.replaceChildren(
     ...[
       el('p', { class: 'ai-check top', text: careAiNote(c) }),
       // The order shelters file them, on screen and printed: history, normal ranges, care summary, medications, the plan, then progress.
       historySection(c),
-      leaveIt(c) ? null : rangesSection(c.species_group, [c.animal, c.summary, c.title, careFrom === 'note' || careFrom === 'saved' ? '' : careFrom === 'library' ? (libraryPlan ? libraryPlan.text : '') : els.transcript.value].filter(Boolean).join(' ')),
+      leaveIt(c) ? null : rangesSection(c.species_group, [animalWords(c), withoutName(c, c.summary), c.title, careFrom === 'note' || careFrom === 'saved' ? '' : careFrom === 'library' ? (libraryPlan ? libraryPlan.text : '') : withoutName(c, els.transcript.value)].filter(Boolean).join(' ')),
       c.summary ? el('section', { class: 'care-sec summary-sec' }, [el('h2', { text: 'Care summary' }), el('p', { class: 'care-summary', text: c.summary })]) : null,
-      pigeonFact(`${c.animal} ${c.species} ${c.summary}`),
+      pigeonFact(`${animalWords(c)} ${c.species} ${withoutName(c, c.summary)}`),
       birdFluSection(c),
       medsSection(c),
       rehydrationSection(c.rehydration),
@@ -2786,8 +2872,8 @@ function renderCare(c) {
       videoSection(carePlanVideo(c)), // well down the plan: the care comes first
       refs.length
         ? el('section', { class: 'care-sec' }, [
-            el('h2', { text: 'Based on' }),
-            el('ol', { class: 'sources' }, refs.map((s) =>
+            el('h2', { text: refs.length > 1 ? 'Sources' : 'Source' }),
+            el(refs.length > 1 ? 'ol' : 'ul', { class: 'sources' }, refs.map((s) =>
               el('li', {}, [
                 el('a', { href: s.url, target: '_blank', rel: 'noopener', text: s.title }),
                 el('span', { class: 'src-meta' }, [el('span', { class: 'scope', text: String(s.scope || 'au').toUpperCase() }), s.publisher]),
@@ -2831,6 +2917,11 @@ function showCare(sheet, from, info = '', keepSaved = false) {
   els.careTitle.focus();
 }
 
+// A new care plan from Claude's reply: tidied, its medicines back to what was said, and dated.
+function newPlan(reply, said) {
+  const sheet = normaliseCareSheet(extractJson(reply), SOURCE_IDS());
+  return stampNew({ ...sheet, medications: sheet.medications.map((m) => asSaid(m, said)) });
+}
 async function openCare() {
   const n = currentNote();
   if (!n) return;
@@ -2846,7 +2937,7 @@ async function openCare() {
     const reply = await runWorking('Writing the care plan', 'A plan the carer can follow on their own.', (signal) =>
       askJson(buildCareSheetPrompt(n, sourcesFor(`${els.transcript.value} ${n.patient.species}`)), signal),
     );
-    showCare(stampNew(normaliseCareSheet(extractJson(reply), SOURCE_IDS())), 'note');
+    showCare(newPlan(reply, els.transcript.value), 'note');
   } catch (e) {
     showView('note');
     toast(e && e.code === 'cancelled' ? 'Stopped.' : friendly(e));
@@ -2866,7 +2957,7 @@ async function createCarePlan(text) {
     askJson(buildCarerPlanPrompt(text, sourcesFor(text), { fromVet: settings.role === 'vet', drugs: settings.drugs, photoCount: sendPhotos().length }), signal, { images: sendPhotos() }),
   );
   notes = [];
-  showCare(stampNew(normaliseCareSheet(extractJson(reply), SOURCE_IDS())), 'record');
+  showCare(newPlan(reply, text), 'record');
 }
 
 els.care.addEventListener('click', openCare);
@@ -2875,7 +2966,8 @@ $('discharge-btn').addEventListener('click', openCare);
 $('copy-top').addEventListener('click', () => els.copy.click());
 $('care-back').addEventListener('click', () => (careFrom === 'library' || careFrom === 'saved' ? openLibrary() : showView(careFrom === 'note' ? 'note' : 'record')));
 // A plan made straight from the carer's words can take more info in place; one made from a vet note goes back to it.
-$('care-back-2').addEventListener('click', openTextEdit);
+$('care-back-2').addEventListener('click', () => openTextEdit());
+$('care-about-add').addEventListener('click', () => openTextEdit('animal'));
 // A typed case number stays with the plan: on the saved copy, in Recent, and on everything shared or printed from it.
 $('care-case').addEventListener('change', () => {
   if (!careSheet) return;
@@ -3241,7 +3333,7 @@ const TEXT_HEADING = { tovet: /^text to your vet$/i, mop: /^text to send$/i };
 // A care plan's video is about caring for the animal: the species group Claude picked, refined by the animal named (a lorikeet, not just a bird).
 function carePlanVideo(c) {
   // What was said counts too, so a condition the summary leaves out (mange, netting) still finds its video.
-  const context = [c.title, c.summary, c.animal, els.transcript.value].filter(Boolean).join(' ');
+  const context = [c.title, withoutName(c, c.summary), animalWords(c), withoutName(c, els.transcript.value)].filter(Boolean).join(' ');
   // The species group Claude picked comes first; the animal's name only refines a general group like "bird".
   const tags = groupsIn(context);
   if (tags.includes('brush-turkey')) return null;
@@ -4742,60 +4834,60 @@ if (!linkCode(location.hash) && !shortLink(location.hash)) restoreOpen(wasOpen);
 // The vet's prescribing box keeps its words while the plan redraws: { sheet, text, why, note, busy }.
 let rxBox = null;
 // Function declarations here, not consts: a refresh can draw a plan before this part of the file has run.
-function medLine(m) {
-  return [...new Set([m.how, m.how_often, m.how_long].filter(Boolean))].join(' · ');
-}
 function medText(m) {
-  return [m.name, ...new Set([m.how, m.how_often, m.how_long].filter(Boolean))].join(', ');
+  return [m.name, ...medWords(m)].join(', ');
+}
+// The medicines as the table they were typed into: the same columns for every one, long words wrapped, nothing reworded.
+// On a phone each medicine is a small card with the same lines in the same order.
+function medTable(meds) {
+  return el('table', { class: 'med-table' }, [
+    el('thead', {}, [el('tr', {}, MED_COLS.map(([k, h]) => el('th', { scope: 'col', class: `mt-${k}`, text: h })))]),
+    el('tbody', {}, meds.map((m) => el('tr', {}, MED_COLS.map(([k, h]) => el(k === 'name' ? 'th' : 'td', { ...(k === 'name' ? { scope: 'row' } : {}), class: `mt-${k}`, 'data-label': h, text: m[k] || '-' }))))),
+  ]);
 }
 
 function medsSection(c) {
   // Ready-made plans and "leave it where it is" plans have no medicines to sort out; the live site lists them only.
   if (!__MEDS__ || careFrom === 'library' || leaveIt(c)) {
-    return c.medications.length ? el('section', { class: 'care-sec' }, [el('h2', { text: 'Medications' }), vetClinicLine(c), el('ul', { class: 'meds' }, c.medications.map(medItem))]) : null;
+    return c.medications.length ? el('section', { class: 'care-sec' }, [el('h2', { text: 'Medications' }), medTable(c.medications)]) : null;
   }
   const vet = actingVet();
   const remote = savedEntry() && savedEntry().remote;
   const parts = [el('h2', { text: 'Medications' })];
   if (c.prescribed && c.medications.length) parts.push(el('p', { class: 'meds-by', text: prescribedLine(c) }));
-  if (c.medications.length && c.vet_clinic) parts.push(vetClinicLine(c));
-  if (c.medications.length) parts.push(el('ul', { class: 'meds' }, c.medications.map(medItem)));
-  else if (!vet) parts.push(el('p', { class: 'meds-none', text: 'No medications in this plan. Only give medicines a vet has prescribed for this animal.' }));
-  if (vet) parts.push(prescribeBox(c));
+  parts.push(c.medications.length ? medTable(c.medications) : el('p', { class: 'meds-none', text: `No medications in this plan.${vet ? '' : ' Only give medicines a vet has prescribed for this animal.'}` }));
+  const edit = el('button', { type: 'button', class: 'btn small ghost', onclick: () => openTextEdit('medications') }, c.medications.length ? 'Edit medications' : 'Add medications');
+  if (vet) parts.push(el('div', { class: 'meds-acts' }, [edit]), prescribeBox(c));
   else {
     parts.push(el('div', { class: 'meds-acts' }, [
+      edit,
       el('button', { type: 'button', class: 'btn small ghost', onclick: (e) => openAskVet(e.currentTarget) }, remote && remote.mine ? 'Send to the vet again' : 'Ask a vet about medications'),
     ]));
     parts.push(el('p', { class: 'help', text: remote && remote.mine ? 'Sent for review. The vet’s medications show here when you next open the plan.' : 'Sends this plan to a vet to advise on medicines. They can add them and write a prescription.' }));
   }
   return el('section', { class: 'care-sec meds-sec' }, parts);
 }
-function vetClinicLine(c) {
-  return c.vet_clinic ? el('p', { class: 'vet-clinic' }, [el('strong', { text: 'Vet clinic: ' }), c.vet_clinic]) : null;
-}
 function prescribedLine(c) {
   const when = c.prescribed.at ? ` on ${new Date(c.prescribed.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
   return `Prescribed by ${c.prescribed.by}${when}. Give each one exactly as below.`;
 }
-function medItem(m) {
-  return el('li', {}, [
-    el('strong', { text: m.name }),
-    m.vet ? el('span', { class: `med-vet ${m.vet === 'Y' ? 'yes' : 'no'}`, text: m.vet === 'Y' ? 'Vet prescribed' : 'Not from a vet' }) : null,
-    el('span', { class: 'care-how', text: medLine(m) }),
-    m.tip ? el('span', { class: 'care-tip', text: `Tip: ${m.tip}` }) : null,
-  ]);
-}
 
 // One box for the vet: type, paste or dictate what they're prescribing, or tap Suggest for options from Australian
-// wildlife guidelines. Prescribe turns it into the script (and the carer's plan, in plain English) in one go.
+// wildlife guidelines. Prescribe turns it into the script (and fills the plan's Medications table) in one go.
+// Folded away unless a vet is signed in: shelter staff use Vet mode too, and they only need the table above.
 function prescribeBox(c) {
-  if (!rxBox || rxBox.sheet !== c) rxBox = { sheet: c, text: c.medications.map(medText).join('\n'), why: [], note: '', busy: '' };
+  // Straight after Prescribe the plan comes back changed and dated: the box keeps the vet's own words for it.
+  if (rxBox && rxBox.keep) Object.assign(rxBox, { sheet: c, keep: false });
+  if (!rxBox || rxBox.sheet !== c) rxBox = { sheet: c, text: c.medications.map(medText).join('\n'), why: [], note: '', busy: '', open: account.approved || Boolean(rxBox && rxBox.open) };
   const box = el('textarea', { id: 'rx-text', rows: String(Math.min(8, Math.max(3, rxBox.text.split('\n').length + 1))), placeholder: 'Type or paste, one medicine a line, e.g.\nMeloxicam 1.5 mg/mL oral suspension, 0.1 mg/kg by mouth once a day for 5 days, 10 mL' });
   box.value = rxBox.text;
   box.addEventListener('input', () => (rxBox.text = box.value));
   const busy = rxBox.busy;
-  return el('div', { class: 'rxbox' }, [
-    el('label', { class: 'rxbox-label', for: 'rx-text', text: c.medications.length ? 'Prescribe these, or change them' : 'What are you prescribing?' }),
+  const fold = el('details', { class: 'rx-fold', open: rxBox.open ? '' : null }, [el('summary', { text: 'Write a prescription (vets only)' })]);
+  fold.addEventListener('toggle', () => (rxBox.open = fold.open));
+  fold.append(el('div', { class: 'rxbox' }, [
+    el('p', { class: 'help', text: 'For the treating vet. Prescribe puts these medicines on the plan and makes a prescription to sign. Not the vet? Use Edit medications instead.' }),
+    el('label', { class: 'rxbox-label', for: 'rx-text', text: 'Medicines to prescribe, one a line' }),
     el('div', { class: 'rxbox-field' }, [
       box,
       el('div', { class: 'rxbox-bar' }, [
@@ -4809,9 +4901,10 @@ function prescribeBox(c) {
     rxBox.note ? el('p', { class: 'help', text: rxBox.note }) : null,
     el('div', { class: 'meds-acts rxbox-acts' }, [
       el('button', { type: 'button', class: 'btn primary', id: 'rx-prescribe', disabled: busy ? '' : null, onclick: () => prescribe(c, true) }, busy === 'rx' ? 'Preparing…' : 'Prescribe'),
-      el('button', { type: 'button', class: 'link', disabled: busy ? '' : null, onclick: () => prescribe(c, false) }, 'Just update the plan'),
+      el('button', { type: 'button', class: 'link', disabled: busy ? '' : null, onclick: () => prescribe(c, false) }, 'Update the plan only, no prescription'),
     ]),
-  ]);
+  ]));
+  return fold;
 }
 const redrawMeds = () => {
   if (careSheet && document.body.dataset.view === 'care') renderCare(careSheet);
@@ -4824,7 +4917,7 @@ async function suggestMeds(c) {
   redrawMeds();
   try {
     const words = careFrom === 'saved' ? '' : els.transcript.value;
-    const d = normaliseMedsDraft(extractJson(await askJson(buildMedsDraftPrompt(c, words, sourcesFor(`${c.animal} ${c.species} ${c.summary} ${words}`), { drugs: settings.drugs }))));
+    const d = normaliseMedsDraft(extractJson(await askJson(buildMedsDraftPrompt(c, words, sourcesFor(`${animalWords(c)} ${c.species} ${c.summary} ${words}`), { drugs: settings.drugs }))));
     const have = rxBox.text.toLowerCase();
     const fresh = d.meds.filter((m) => m.suggested && !have.includes(m.name.toLowerCase().split(/[\s(]/)[0]));
     // One plain line each, the way a vet would write it: "Meloxicam (pain relief), 0.1 mg/kg by mouth, once a day, 5 days".
@@ -4872,11 +4965,17 @@ async function prescribe(c, script) {
     redrawMeds();
     return toast('Couldn’t read those medicines. Try one per line: name, strength, dose, how often, how long.');
   }
-  // The carer's plan now has these medicines, in plain English and as the vet directed, marked with who prescribed
-  // them; the box keeps the vet's own words.
-  const by = account.user ? account.user.name : settings.clinician;
-  const sheet = { ...c, medications: r.meds, ...(by ? { prescribed: { by: drName(by), at: Date.now() } } : {}) };
-  rxBox.sheet = sheet;
+  // The plan's table now has these medicines, in the vet's own words. "Prescribed by" is only ever a vet signed in to an
+  // approved account, never the name in Settings: that could be a carer's. A clinic already in the table stays.
+  const by = account.approved && account.user ? account.user : null;
+  const same = (a, b) => a.name.toLowerCase().split(/[\s(]/)[0] === b.name.toLowerCase().split(/[\s(]/)[0];
+  const medications = r.meds.map((x) => asSaid(x, text)).map((m) => {
+    const was = c.medications.find((x) => same(x, m)) || {};
+    return { ...m, vet: by ? 'Y' : was.vet || '', clinic: was.clinic || (by && by.clinic) || '' };
+  });
+  const { prescribed, ...rest } = c;
+  const sheet = { ...rest, medications, ...(by ? { prescribed: { by: drName(by.name), at: Date.now(), signed: true } } : {}) };
+  rxBox.keep = true;
   await carePlanChanged(sheet, script ? 'Medicines added to the plan.' : 'Plan updated.');
   if (script) openRx(sheet, r.items, r.check);
 }
@@ -4949,7 +5048,13 @@ async function pushRemote(sheet) {
 }
 
 /** Every change to a care plan on screen (Change plan, editing the text, endorsing) ends here. */
-async function carePlanChanged(changed, done = 'Saved.') {
+async function carePlanChanged(changed0, done = 'Saved.') {
+  // Medicines changed by hand or by voice are no longer the ones the vet prescribed, so their name comes off.
+  const was = careSheet && careSheet.prescribed;
+  const stale = was && changed0.prescribed && changed0.prescribed.at === was.at && medsKey(changed0.medications) !== medsKey(careSheet.medications);
+  const changed = stale ? (({ prescribed, ...rest }) => rest)(changed0) : changed0;
+  // The day's ticks are kept under the plan's title: a new title brings them along.
+  if (careSheet) moveTicks(careSheet, changed);
   const sheet = stampEdited(changed, careSheet);
   // Their own change: the other side's "changed" marks have been seen.
   const entry = savedEntry();
@@ -4976,7 +5081,8 @@ async function refreshRemote(id, quiet = false) {
   }
   if (!latest || !(latest.updated > (entry.remote.updated || 0)) || !latest.plan || !latest.plan.sheet) return false;
   const sheet = normaliseCareSheet(latest.plan.sheet, null);
-  const parts = [...(medsKey(entry.sheet.medications) !== medsKey(sheet.medications) ? ['Medications'] : []), ...changedParts(entry.sheet, sheet)];
+  const mine = normaliseCareSheet(entry.sheet, null); // an older copy, in today's shape, so only real changes are named
+  const parts = [...(medsKey(mine.medications) !== medsKey(sheet.medications) ? ['Medications'] : []), ...changedParts(mine, sheet)];
   // Keep when it was made; their edit is dated by them, or by when the link was updated (an older copy of the app).
   const own = entry.sheet.stamps || {};
   const theirs = sheet.stamps || {};
@@ -5006,7 +5112,7 @@ function openAskVet(btn) {
   $('av-shelter').value = sh.name;
   $('av-address').value = sh.address;
   $('av-phone').value = sh.phone;
-  $('av-animal').value = (sent.animal && sent.animal.name) || '';
+  $('av-animal').value = a.name || '';
   $('av-age').value = a.age || '';
   $('av-sex').value = a.sex || '';
   // The first time it explains why; after that the details are already there to check.
@@ -5061,8 +5167,11 @@ async function askVetReview(btn, forVet = null) {
     renderEndorse(careSheet);
   }
   const url = reviewLink(remote.id, remote.key);
-  const animal = String(careSheet.animal || '').trim();
-  const text = `Could you please review my care plan${animal ? ` for the ${animal.replace(/^(a|an|the)\s+/i, '')}` : ''}. If appropriate, please add medication to the plan and write a prescription for signing. Shared ${dateTime(at)}.${forVetLines(forVet || (savedEntry() && savedEntry().forVet))}`;
+  // "for Bruce (Koala, Adult, Male, 7 kg)", or "for the Koala (Adult, 7 kg)" with no name; an older plan's title as it is.
+  const a = careSheet.about;
+  const details = a ? [a.name && a.species, a.age, a.sex !== 'Unknown' && a.sex, a.weight].filter(Boolean).join(', ') : '';
+  const animal = a ? `${a.name || `the ${a.species || 'animal'}`}${details ? ` (${details})` : ''}` : String(careSheet.animal || '').trim().replace(/^(?:(?:a|an|the)\s+)?(?=.)/i, 'the ');
+  const text = `Could you please review my care plan${animal ? ` for ${animal}` : ''}. If appropriate, please add medication to the plan and write a prescription for signing. Shared ${dateTime(at)}.${forVetLines(forVet || (savedEntry() && savedEntry().forVet))}`;
   if (canShare()) {
     try {
       await navigator.share({ title: `For vet review: ${planName()}`, text, url });

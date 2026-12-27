@@ -21,6 +21,33 @@ export const MAMMAL_FLU_SIGNS = [
   'Seizures or tremors',
   'Drooling or a runny nose',
 ];
+// The one source a wildlife plan shows: the chosen state's code of practice (Linda, December 2026). The wider library
+// still grounds the plan; it just isn't listed on it. `animal` narrows a code to the animals it covers.
+const VIC_CODES = [
+  {
+    title: 'Code of Practice for the Welfare of Wildlife During Rehabilitation',
+    publisher: 'Agriculture Victoria',
+    scope: 'vic',
+    url: 'https://agriculture.vic.gov.au/livestock-and-animals/animal-welfare-victoria/pocta-act-1986/victorian-codes-of-practice-for-animal-welfare/code-of-practice-for-the-welfare-of-wildlife-during-rehabilitation',
+  },
+];
+// Queensland's general code covers wildlife other than koalas; koalas have their own.
+const QLD_CODES = [
+  {
+    title: 'Code of Practice: Care of sick, injured or orphaned protected animals in Queensland',
+    publisher: 'Queensland Government',
+    scope: 'qld',
+    url: 'https://www.qld.gov.au/environment/plants-animals/wildlife/injured-and-orphaned-wildlife/code-of-practice',
+    covers: (animal) => !/\bkoalas?\b/i.test(animal),
+  },
+  {
+    title: 'Code of Practice: Rehabilitation of Sick, Injured, or Orphaned Koalas in Queensland',
+    publisher: 'Queensland Government',
+    scope: 'qld',
+    url: 'https://environment.desi.qld.gov.au/__data/assets/pdf_file/0023/316427/code-of-practice-rehabilitation-sick-orphaned-koalas.pdf',
+    covers: (animal) => /\bkoalas?\b/i.test(animal),
+  },
+];
 const WHA_LINK = { text: 'Wildlife Health Australia: H5 bird flu resources for wildlife carers', url: 'https://wildlifehealthaustralia.com.au/Resource-Centre/H5-bird-flu' };
 
 export const REGIONS = {
@@ -37,6 +64,7 @@ export const REGIONS = {
     casePlaceholder: 'For example 26-04417',
     primary: 'Victorian Government (DEECA) guidance and the Victorian code of practice',
     sources: [...VIC_SOURCES, ...AU_SOURCES],
+    codes: VIC_CODES,
     // Bird flu (H5) for Victoria, from Agriculture Victoria and DEECA (checked October 2026). Update the situation line as it changes.
     birdFlu: {
       situation: 'H5 bird flu is in wild birds along much of the Victorian coast and at some inland sites (Agriculture Victoria, October 2026).',
@@ -69,6 +97,7 @@ export const REGIONS = {
     casePlaceholder: 'Type the case or job number',
     primary: 'RSPCA Queensland guidance, then the Queensland code of practice and Queensland Government guidance',
     sources: [...QLD_SOURCES, ...AU_SOURCES],
+    codes: QLD_CODES,
     // Bird flu (H5) for Queensland, from the Queensland Government and Biosecurity Queensland (checked October 2026).
     birdFlu: {
       situation: 'H5 bird flu has been found in wild birds in Queensland, first in a petrel on Moreton Island in July 2026. Check the current situation page for the latest.',
@@ -93,6 +122,13 @@ export const region = () => REGIONS[current];
 export function setRegion(code) {
   current = REGIONS[code] ? code : 'vic';
   return region();
+}
+
+/** The sources a plan shows, on screen and printed: for wildlife, only the chosen state's code of practice. */
+export function planSources(c, lookup = () => null) {
+  if (c.kind !== 'wildlife') return (c.sources || []).map(lookup).filter(Boolean);
+  const animal = `${c.animal || ''} ${c.species || ''}`;
+  return region().codes.filter((x) => !x.covers || x.covers(animal));
 }
 
 /** Where a source sits in the prompt: RSPCA Queensland first in Queensland, then the state, then national. */

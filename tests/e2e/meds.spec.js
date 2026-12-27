@@ -99,7 +99,7 @@ test('vets prescribe from one box: type or tap Suggest, then Prescribe fills the
   await page.locator('#rx-prescribe').click();
   // The plan has the medicines in plain English, and the prescription sheet is open.
   await expect(page.locator('#rx-dlg')).toBeVisible();
-  await expect(page.locator('.meds-sec ul.meds li')).toHaveCount(2);
+  await expect(page.locator('.med-table tbody tr')).toHaveCount(2);
   await expect(page.locator('.meds-by')).toContainText('Prescribed by Dr Ashley Fake'); // the carer sees who prescribed them
   await expect(page.locator('#rx-checks')).toContainText('quantity to supply');
   await expect(page.locator('#rx-animal-sum')).toContainText('Female · about 8 weeks');
@@ -123,9 +123,11 @@ test('a vet without an account can still prescribe to copy into their PMS; print
   await page.locator('#transcript').fill('Ringtail joey 120 g.');
   await page.locator('#create').click();
   await expect(page.locator('#view-care')).toBeVisible();
+  await page.getByText('Write a prescription (vets only)').click(); // folded away until a vet signs in
   await page.locator('#rx-text').fill('Meloxicam 1.5 mg/mL 0.1 mg/kg sid 5 days 10 mL');
   await page.locator('#rx-prescribe').click();
   await expect(page.locator('#rx-dlg')).toBeVisible();
+  await expect(page.locator('.meds-by')).toHaveCount(0); // only a signed-in vet is named as the prescriber
   await expect(page.locator('#rx-go')).toHaveText('Sign in to print');
   await expect(page.locator('#rx-copy')).toBeVisible();
 });

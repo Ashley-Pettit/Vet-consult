@@ -1,6 +1,6 @@
 # Handoff: Wildlife Welfare Companion (Bunurong Wildlife Care)
 
-Last updated 15 December 2026. For the next Claude Code session.
+Last updated 27 December 2026. For the next Claude Code session.
 
 ## What it is
 
@@ -31,7 +31,7 @@ Both copies share the same site, so settings, sign-in and drafts carry across wh
 1. `npm run build`
 2. If any prompt text in `src/note.js` (or anything else that feeds a prompt) changed, re-bake the examples. Skipping this doesn't break anything, but example runs go live (slow and costly) instead of instant.
    - `FRESH=1 PAR=8 BAKE_LOG=/tmp/bake-log.json npm run bake` (about 15 to 20 minutes; real AI calls through the proxy)
-   - `npm run build && node scripts/qa/replay.mjs`: expect every line to start with `OK`. There are 82 lines, covering Vic and Qld.
+   - `npm run build && node scripts/qa/replay.mjs`: expect every line to start with `OK`. There are 82 lines, covering Vic and Qld. (Since December's prompt changes only 22 answer without a call: the MOP, For the vet and funding examples. The rest go live until the next re-bake.)
    - If replay already shows 82 `OK` lines with `calls=0`, the bake matches the prompts and doesn't need re-running.
 3. Commit with the attribution lines. Push `bunurong-wildlife` (beta).
 4. Deploy. Pushing the branch doesn't deploy: the workflow on `main` builds `care-prod` into `/care/` and `bunurong-wildlife` into `/care-beta/` (with `CHANNEL=beta`).
@@ -128,7 +128,22 @@ To check a new setup, submit a clearly labelled fictional observation and confir
 - **Vet review, other parts:** endorsements fingerprint each part of the plan, so edits after endorsing are named ("Changed since it was endorsed: Feeding") without taking the endorsement off; only medicine changes do. Each side sees what the other changed ("Dr X changed: Housing"), with those sections marked. Vets can edit a plan's text directly (Edit text).
 - **Medications section (every care plan except ready-made and leave-it plans):** carers get "Ask a vet about medications" (a review link). Vets get a draft for their review (`buildMedsDraftPrompt`): the medicines already stated, plus at most 4 options from the checked species drug points and sources, marked "Option for you to consider" with why; doses only where a source gives one, else "vet to decide". Drafted automatically for a vet's own wildlife plans; on demand otherwise. Quick typed changes (`buildMedsUpdatePrompt`) or "OK, use these". The draft never reaches the carer, the plan or a printout until accepted.
 - **Startup order gotcha:** a refresh can redraw a care plan before the later parts of `app.js` have run, so helpers used by `renderCare`/`renderEndorse` must be function declarations, not `const` arrows (twice now: `savedEntry`, `medLine`). `tests/e2e/refresh.spec.js` catches it.
+- **"Prescribed by Dr X"** only ever names a vet signed in to an approved account (`prescribed.signed`). Shelter staff use Vet mode too, so the name in Settings is never used for it. It comes off if the medicines are changed afterwards.
 - **Test vet (beta only, NEVER live):** Settings > Admin > "Test vet account (beta only)". The toggle is compiled only into the beta build (`__BETA__`, from `CHANNEL=beta`); live and the Claude artifact don't contain it. The worker's `/auth/test` needs `TEST_VET = "on"`. Everything it makes says TEST (name, reg TEST-0000, script numbers TEST-…, a red "not a valid prescription" banner). Don't remove those markings or add the toggle to live builds.
+
+## Linda's care plan changes, 27 December 2026
+
+Asked for in her emails of 26 December. She reviews the wording, so check with Ash before undoing any of these.
+
+- **Medications table (`src/meds-table.js`):** the same six columns in the editor, on the plan and on printouts: Medication (mg, g etc), How, How often, How many days, Vet (Y/N), Vet clinic. How, How often and How many days are pick-lists ending in "Write". What's typed shows exactly as typed: no tips, no "as dispensed by the clinic".
+  - The vet clinic is per medicine. An older plan's single clinic moves to the medicine it names, or to every medicine not marked N. Older tips move to Other care, so nothing typed is lost.
+  - Entries that mean exactly the same as a choice become it ("by mouth" is Oral, "x 1 pd" is x1 a day). Anything else is left alone. "a day" is in the choices so x1 can't be read as one dose only.
+  - The AI: `MED_TABLE_RULES` in `src/note.js`, plus `asSaid`, which strips added wording from AI replies whatever the prompt says. The care plan examples in `src/template-examples.js` were corrected by hand, as they were teaching the AI that wording: don't regenerate over them.
+- **Title prompts (`src/animal-title.js`):** species, age, sex, name and weight at the top of Edit plan build the title ("Care plan - Koala - Adult - Male - Bruce - 7 kg"), kept with the plan as `about`. The plan shows what's still missing; printouts don't. Use `animalWords(c)`, not `c.animal`, wherever words pick guidance: an adult koala called Joey must not get joey temperatures.
+- **Sources:** a wildlife plan shows one, the chosen state's code of practice (`codes` in `src/region.js`; Queensland koalas have their own). The wider library still grounds the plan (`c.sources` is kept), it just isn't listed.
+- **Daily tick sheet (Word, PDF, fridge print):** no vet help or emergency boxes, no Initials row. The feeding chart keeps both. Word's blue double underlines came from double spaces it saw as grammar mistakes, so printouts are now marked "don't check" throughout.
+- **Vet mode:** a "!" on SOAP notes explains S, O, A and P. The prescribing box is folded away unless a vet is signed in.
+- **Not tested:** a live AI reply. The new rules were checked with made-up replies only, as the container has no Claude sign-in.
 
 ## Department records (Plans → Records)
 

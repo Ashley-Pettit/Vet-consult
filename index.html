@@ -128,6 +128,15 @@
     <p class="mode-intro" data-modes="witness">Preparing evidence for a welfare prosecution? Talk through the exam, your findings and your opinion. You get a draft expert witness statement, facts kept apart from opinion, ready for you to check and sign.</p>
     <p class="mode-intro" data-modes="opinion">Asked for your expert view on a welfare matter? Give the questions, your thoughts and any reports or papers. You get a polished opinion in plain words, focused on what the animal experiences, with its references.</p>
     <p class="mode-intro" data-modes="vet">Talk through the exam and plan. Shorthand is fine. You get notes ready to copy into your system.</p>
+    <details class="soap-help" data-modes="vet">
+      <summary><span class="soap-bang" aria-hidden="true">!</span>What are SOAP notes?</summary>
+      <dl>
+        <dt>S - Subjective</dt><dd>What is being told? Chief complaint, symptom history, quotes, medications and relevant background.</dd>
+        <dt>O - Objective</dt><dd>What can be verified? Vitals, physical exam, mental status observations, lab or imaging results, or therapy tasks completed.</dd>
+        <dt>A - Assessment</dt><dd>What is the clinical diagnosis or differential?</dd>
+        <dt>P - Plan</dt><dd>What are the next steps? Medications, interventions, referrals, patient education or homework, and follow-up timing.</dd>
+      </dl>
+    </details>
 
     <div id="banner" class="banner" role="alert" hidden></div>
 
@@ -284,6 +293,7 @@
         <h1 id="care-title" tabindex="-1">Care at home</h1>
       </div>
       <p class="stamps" id="care-stamps" hidden></p>
+      <p class="about-missing" id="care-about" hidden><span id="care-about-text"></span> <button type="button" class="link" id="care-about-add">Add them</button></p>
       <p class="muted vet-only">Everything the carer needs to look after the animal on their own. Check it, then copy it into an email, SMS or the discharge sheet.</p>
       <p class="muted carer-only">Everything you need to look after the animal. Check it, then share it or print it for the fridge.</p>
       <div class="field case-box" id="care-case-box" hidden>

@@ -11,7 +11,7 @@ import { dueLabel, formatDate, NOT_RECORDED, rehydrationTable, REHYDRATION_NOTE,
 import { chartByKey } from './feeding.js';
 import { rangesFor } from './species-ranges.js';
 import { region } from './region.js';
-import { THEMES, PAGE_W } from './word.js';
+import { THEMES, PAGE_W, TICK_HINT } from './word.js';
 
 
 let THEME = THEMES.bunurong;
@@ -103,19 +103,20 @@ const numbered = (text) => {
 };
 const itemPara = (text) => (/^\d+[.)]\s+/.test(String(text)) ? numbered(text) : bullet(text));
 
-function cell(text, { head = false, width, shade } = {}) {
+function cell(text, { head = false, width, shade, keep = false } = {}) {
   return new TableCell({
     width: width ? { size: width, type: WidthType.DXA } : undefined,
     verticalAlign: VerticalAlign.CENTER,
     margins: { top: 80, bottom: 80, left: 120, right: 120 },
     shading: head ? { type: ShadingType.CLEAR, color: 'auto', fill: OLIVE } : shade ? { type: ShadingType.CLEAR, color: 'auto', fill: shade } : undefined,
     children: head
-      ? [new Paragraph({ children: [new TextRun({ text: String(text).toUpperCase(), font: HEAD_FONT, bold: true, size: 19, color: 'FFFFFF' })] })]
-      : String(text ?? '').split('\n').map((line, i, all) => new Paragraph({ spacing: { after: i < all.length - 1 ? 60 : 0 }, children: [run(line, { size: 20 })] })),
+      ? [new Paragraph({ keepNext: keep, children: [new TextRun({ text: String(text).toUpperCase(), font: HEAD_FONT, bold: true, size: 19, color: 'FFFFFF' })] })]
+      : String(text ?? '').split('\n').map((line, i, all) => new Paragraph({ keepNext: keep, spacing: { after: i < all.length - 1 ? 60 : 0 }, children: [run(line, { size: 20 })] })),
   });
 }
 
-function table(head, rows, widths, rowHeight = 0) {
+// keep: the whole table stays on one page (medicines are never split across two).
+function table(head, rows, widths, rowHeight = 0, keep = false) {
   const w = widths || head.map(() => Math.floor(PAGE_W / head.length));
   const border = { style: BorderStyle.SINGLE, size: 4, color: LINE };
   return new Table({
@@ -124,8 +125,8 @@ function table(head, rows, widths, rowHeight = 0) {
     columnWidths: w,
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows: [
-      new TableRow({ tableHeader: true, children: head.map((h, i) => cell(h, { head: true, width: w[i] })) }),
-      ...rows.map((r, ri) => new TableRow({ cantSplit: true, ...(rowHeight ? { height: { value: rowHeight, rule: HeightRule.ATLEAST } } : {}), children: r.map((c, i) => cell(c, { width: w[i], shade: ri % 2 ? 'F7F8F3' : undefined })) })),
+      new TableRow({ tableHeader: true, children: head.map((h, i) => cell(h, { head: true, width: w[i], keep })) }),
+      ...rows.map((r, ri) => new TableRow({ cantSplit: true, ...(rowHeight ? { height: { value: rowHeight, rule: HeightRule.ATLEAST } } : {}), children: r.map((c, i) => cell(c, { width: w[i], shade: ri % 2 ? 'F7F8F3' : undefined, keep: keep && ri < rows.length - 1 })) })),
     ],
   });
 }
@@ -271,14 +272,14 @@ export async function buildWord(model, { preparedBy = '', date = new Date(), tem
     if (b.text) String(b.text).split(/\n+/).forEach((t) => body.push(b.table ? new Paragraph({ indent: IN, keepNext: true, keepLines: true, spacing: { after: 120, line: 312 }, children: [run(t)] }) : para(t)));
     if (b.items && !b.itemsAfter) b.items.forEach((t) => body.push(itemPara(t)));
     if (b.checks) b.checks.forEach((t) => body.push(check(t)));
-    if (b.table) body.push(table(b.table.head, b.table.rows, b.table.widths, b.table.rowHeight), new Paragraph({ spacing: { after: 60 }, children: [] }));
+    if (b.table) body.push(table(b.table.head, b.table.rows, b.table.widths, b.table.rowHeight, b.table.keep), new Paragraph({ spacing: { after: 60 }, children: [] }));
     if (b.items && b.itemsAfter) b.items.forEach((t) => body.push(itemPara(t)));
     if (b.labels) b.labels.forEach((l) => body.push(medLabel(l), new Paragraph({ spacing: { after: 120 }, children: [] })));
     // One line per part of a note (each medicine's tip, say), not one run-on paragraph.
     if (b.note && !b.noteFirst) String(b.note).split(/\n+/).forEach((t, i) => body.push(new Paragraph({ indent: IN, spacing: { before: i ? 30 : 60 }, children: [run(t, { italics: true, color: MUTED, size: 18 })] })));
   }
   if (model.sources && model.sources.length) {
-    body.push(heading('Based on'));
+    body.push(heading(model.sources.length > 1 ? 'Sources' : 'Source'));
     model.sources.forEach((s) =>
       body.push(new Paragraph({
         numbering: { reference: 'dots', level: 0 },
@@ -299,7 +300,8 @@ export async function buildWord(model, { preparedBy = '', date = new Date(), tem
   const doc = new Document({
     creator: THEME.creator,
     title: model.title,
-    styles: { default: { document: { run: { font: BODY_FONT, size: 21 } } } },
+    // noProof: Word marks nothing in the printout (its blue double underlines showed under words in the tick sheet).
+    styles: { default: { document: { run: { font: BODY_FONT, size: 21, noProof: true } } } },
     numbering: {
       config: [
         { reference: 'dots', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 400, hanging: 260 } }, run: { color: OLIVE } } }] },
@@ -330,12 +332,29 @@ function tickSheetSection(t, title) {
   const dayW = Math.floor((LAND_W - first) / t.days);
   const line = { style: BorderStyle.SINGLE, size: 6, color: 'B9C0B6' };
   const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-  const txt = (text, o = {}) => new TextRun({ text: String(text), font: BODY_FONT, size: 24, color: INK, ...o });
+  const txt = (text, o = {}) => new TextRun({ text: String(text), font: BODY_FONT, size: 24, color: INK, noProof: true, ...o });
   const cell = (children, o = {}) => new TableCell({ verticalAlign: VerticalAlign.CENTER, margins: { left: 120, right: 100, top: 40, bottom: 40 }, children, ...o });
   const fill = (c) => ({ type: ShadingType.CLEAR, color: 'auto', fill: c });
   const centre = (runs) => new Paragraph({ alignment: AlignmentType.CENTER, children: runs });
   const rows = t.items.map((x) => (typeof x === 'string' ? { label: x, cell: /\bweigh|weight\b/i.test(x) ? 'g' : 'box' } : x));
   const help = t.help && t.help.items.length ? t.help : null;
+
+  // A label with a line to write on. The line is the edge of a table cell, not typed underscores after a gap: Word
+  // marked those as a mistake, with a double underline beside "starting" and "Carer".
+  const white = { style: BorderStyle.SINGLE, size: 6, color: 'FFFFFF' };
+  const blanks = new Table({
+    width: { size: 4840, type: WidthType.DXA },
+    layout: TableLayoutType.FIXED,
+    columnWidths: [1500, 3340],
+    borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
+    rows: [['Week starting', '/          /'], ['Carer', '']].map(([label, value]) => new TableRow({
+      height: { value: 420, rule: HeightRule.ATLEAST },
+      children: [
+        cell([new Paragraph({ children: [txt(label, { size: 20, color: 'FFFFFF' })] })], { width: { size: 1500, type: WidthType.DXA }, shading: fill(OLIVE), verticalAlign: VerticalAlign.BOTTOM, margins: { left: 0, right: 60, top: 40, bottom: 20 } }),
+        cell([centre([txt(value, { size: 20, color: 'FFFFFF' })])], { width: { size: 3340, type: WidthType.DXA }, shading: fill(OLIVE), verticalAlign: VerticalAlign.BOTTOM, borders: { top: none, left: none, right: none, bottom: white }, margins: { left: 60, right: 60, top: 40, bottom: 20 } }),
+      ],
+    })),
+  });
 
   // Header band: what it is and who it's for, with blanks to fill in by hand.
   const band = new Table({
@@ -347,13 +366,12 @@ function tickSheetSection(t, title) {
       cell([
         ...(THEME.logo ? [new Paragraph({ spacing: { after: 60 }, children: [new ImageRun({ type: 'png', data: logoBytes(), transformation: { width: 54, height: 54 } })] })] : []),
         ...(THEME.wordmark ? [new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: THEME.wordmark, font: HEAD_FONT, bold: true, size: 40, color: 'FFFFFF', characterSpacing: 40 })] })] : []),
-        new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: `${(t.kicker || 'Daily tick sheet').toUpperCase()}${THEME.name ? `  ·  ${THEME.name.toUpperCase()}` : ''}`, font: HEAD_FONT, bold: true, size: 18, color: 'FFFFFF', characterSpacing: 30 })] }),
-        new Paragraph({ children: [new TextRun({ text: title, font: HEAD_FONT, bold: true, size: 36, color: 'FFFFFF' })] }),
+        new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: `${(t.kicker || 'Daily tick sheet').toUpperCase()}${THEME.name ? ` · ${THEME.name.toUpperCase()}` : ''}`, font: HEAD_FONT, bold: true, size: 18, color: 'FFFFFF', characterSpacing: 30, noProof: true })] }),
+        new Paragraph({ children: [new TextRun({ text: title, font: HEAD_FONT, bold: true, size: title.length > 60 ? 28 : 36, color: 'FFFFFF', noProof: true })] }),
       ], { shading: fill(OLIVE), margins: { left: 240, right: 120, top: 160, bottom: 160 } }),
       cell([
-        new Paragraph({ spacing: { after: 120 }, children: [txt('Week starting  ____ / ____ / ______', { size: 20, color: 'FFFFFF' })] }),
-        new Paragraph({ spacing: { after: 120 }, children: [txt('Carer  ______________________________', { size: 20, color: 'FFFFFF' })] }),
-        new Paragraph({ children: [txt(t.hint || 'Tick each box when it is done, and initial the day. Stick this on the fridge or the enclosure.', { size: 17, color: 'E8ECE2' })] }),
+        blanks,
+        new Paragraph({ spacing: { before: 140 }, children: [txt(t.hint || TICK_HINT, { size: 17, color: 'E8ECE2' })] }),
       ], { shading: fill(OLIVE), margins: { left: 120, right: 240, top: 160, bottom: 160 } }),
     ] })],
   });
@@ -369,8 +387,9 @@ function tickSheetSection(t, title) {
       ], { width: { size: dayW, type: WidthType.DXA }, shading: fill(TINT) })),
     ],
   });
-  // Rows shrink a little when there are many jobs, so the sheet and its emergency box fit on one page.
-  const rowH = Math.max(520, Math.min(780, Math.floor(3900 / Math.max(1, rows.length))));
+  // Rows shrink a little when there are many jobs, so the sheet fits on one page. The daily sheet has the room its
+  // help boxes used to take.
+  const rowH = help ? Math.max(520, Math.min(780, Math.floor(3900 / Math.max(1, rows.length)))) : Math.max(560, Math.min(900, Math.floor(5400 / Math.max(1, rows.length))));
   const jobRow = (r, i) => new TableRow({
     cantSplit: true,
     height: { value: rowH, rule: 'atLeast' },
@@ -400,26 +419,21 @@ function tickSheetSection(t, title) {
     layout: TableLayoutType.FIXED,
     columnWidths: [first, ...Array.from({ length: t.days }, () => dayW)],
     borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
-    rows: [head, ...rows.map(jobRow), blankRow('Initials', 520), blankRow('Notes', 800)],
+    rows: [head, ...rows.map(jobRow), ...(help ? [blankRow('Initials', 520), blankRow('Notes', 800)] : [blankRow('Notes', 1300)])],
   });
 
-  // Foot: when to get help, and the emergency line, so the sheet works on its own.
-  const urgent = (t.urgent || []).slice(0, 3);
-  const foot = new Table({
+  // The feeding chart also says how to feed, with the emergency line. The daily tick sheet is only the day's jobs: when
+  // to get help is in the plan itself, and the emergency line is at the foot of its pages.
+  const foot = help && new Table({
     width: { size: LAND_W, type: WidthType.DXA },
     layout: TableLayoutType.FIXED,
     columnWidths: [LAND_W - 5200, 5200],
     borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: { style: BorderStyle.SINGLE, size: 6, color: 'FFFFFF' } },
     rows: [new TableRow({ cantSplit: true, children: [
-      help
-        ? cell([
-            new Paragraph({ spacing: { after: 60 }, children: [txt(help.title.toUpperCase(), { bold: true, size: 17, color: OLIVE })] }),
-            ...help.items.map((x) => new Paragraph({ spacing: { after: 20 }, children: [txt(`•  ${x}`, { size: 19 })] })),
-          ], { shading: fill(TINT), margins: { left: 200, right: 160, top: 120, bottom: 120 } })
-        : cell([
-            new Paragraph({ spacing: { after: 60 }, children: [txt('GET VET HELP STRAIGHT AWAY IF', { bold: true, size: 17, color: TERRA })] }),
-            ...(urgent.length ? urgent : ['It is cold, limp, not feeding or breathing with effort']).map((x) => new Paragraph({ spacing: { after: 20 }, children: [txt(`•  ${x}`, { size: 19 })] })),
-          ], { shading: fill('FBEFEB'), margins: { left: 200, right: 160, top: 120, bottom: 120 } }),
+      cell([
+        new Paragraph({ spacing: { after: 60 }, children: [txt(help.title.toUpperCase(), { bold: true, size: 17, color: OLIVE })] }),
+        ...help.items.map((x) => new Paragraph({ spacing: { after: 20 }, children: [txt(`•  ${x}`, { size: 19 })] })),
+      ], { shading: fill(TINT), margins: { left: 200, right: 160, top: 120, bottom: 120 } }),
       cell([
         new Paragraph({ spacing: { after: 60 }, children: [txt('WILDLIFE EMERGENCIES', { bold: true, size: 17, color: OLIVE })] }),
         new Paragraph({ children: [txt(region().hotline, { bold: true, size: 20 })] }),
@@ -436,8 +450,7 @@ function tickSheetSection(t, title) {
     children: [
       band,
       new Paragraph({ spacing: { after: 120 }, children: [] }),
-      foot,
-      new Paragraph({ spacing: { after: 120 }, children: [] }),
+      ...(foot ? [foot, new Paragraph({ spacing: { after: 120 }, children: [] })] : []),
       grid,
       // Word needs a paragraph after a table; keep it tiny so it never spills onto a page of its own.
       new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] }),

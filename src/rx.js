@@ -4,6 +4,9 @@
 // name and address; the medicine, quantity, directions and repeats. Schedule 8: quantity and repeats in words and
 // figures. A printed script is only valid once the vet signs it in their own handwriting (it is never pre-signed).
 
+import { medWords } from './meds-table.js';
+import { animalWords } from './animal-title.js';
+
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 
@@ -83,13 +86,14 @@ export function rxModel(f, vet, number, at = Date.now()) {
 
 /** Starting values for the form from a care plan: the animal and each medication's directions. */
 // Sex and age, when the plan says them ("female", "about 120 grams" isn't an age, "8 months old" is).
-const planWords = (c) => [c.animal, c.title, c.summary].filter(Boolean).join(' ');
+const planWords = (c) => [animalWords(c), c.title, c.summary].filter(Boolean).join(' ');
 const sexOf = (w) => (/\bfemale\b/i.test(w) ? 'Female' : /\bmale\b/i.test(w) ? 'Male' : '');
 const ageOf = (w) => ((w.match(/\b(?:about |around |roughly )?\d+(?:\.\d+)?\s*(?:days?|weeks?|months?|years?)(?:\s+old)?\b/i) || [])[0] || '').replace(/\s+old$/i, '');
 /** Age and sex for this animal, from the plan and the words it was made from, where they're said. */
 export function animalFacts(c, words = '') {
   const w = `${planWords(c)} ${words}`;
-  return { age: ageOf(w), sex: sexOf(w) };
+  const a = c.about || {};
+  return { name: a.name || '', age: a.age || ageOf(w), sex: a.sex || sexOf(w) };
 }
 /** The prescription filled in as far as possible: from the plan, the details a carer sent with it, or last time. */
 export function rxFromPlan(c, last = {}, words = '', sent = null) {
@@ -98,12 +102,12 @@ export function rxFromPlan(c, last = {}, words = '', sent = null) {
   const carer = s.carer || {};
   const animal = s.animal || {};
   return {
-    animal: { species: c.species || '', name: animal.name || '', age: animal.age || a.age, sex: animal.sex || a.sex, breed: c.kind === 'wildlife' ? 'Wild animal (no breed)' : '' },
+    animal: { species: c.species || '', name: animal.name || a.name, age: animal.age || a.age, sex: animal.sex || a.sex, breed: c.kind === 'wildlife' ? 'Wild animal (no breed)' : '' },
     owner: carer.name ? { name: carer.name, address: [carer.address, carer.phone].filter(Boolean).join(' · ') } : { name: last.ownerName || '', address: last.ownerAddress || '' },
     items: (c.medications.length ? c.medications : [{ name: '' }]).slice(0, 4).map((m) => ({
       medicine: String(m.name || '').replace(/\s*\([^)]*\)\s*$/, '').trim(), // "Meloxicam (pain relief)" -> "Meloxicam"
       quantity: '',
-      directions: [m.how, m.how_often, m.how_long].filter(Boolean).join('. '),
+      directions: medWords(m).join(', '),
       repeats: '0',
       schedule: 'S4',
       interval: '',

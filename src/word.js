@@ -3,10 +3,13 @@
 import { dueLabel, formatDate, NOT_RECORDED, rehydrationTable, rehydrationNote, rehydrationIntro, mlCell, careAiNote, feedAmounts, progressDate } from './note.js';
 import { chartByKey } from './feeding.js';
 import { rangesFor, rangesForAnimal } from './species-ranges.js';
-import { region } from './region.js';
+import { region, planSources } from './region.js';
+import { MED_COLS } from './meds-table.js';
+import { animalWords, withoutName } from './animal-title.js';
 import { watchUrl } from './videos.js';
 
 export const PAGE_W = 9638; // A4 minus 2 cm margins, in twentieths of a point
+export const TICK_HINT = 'Tick each box when it is done. Stick this on the fridge or the enclosure.';
 
 // Handout styles, chosen in Settings. Colours are set per printout from the chosen style.
 export const THEMES = {
@@ -47,7 +50,6 @@ function rangesBlocks(id, context = '') {
     heading: `Normal ranges: ${g.label}`,
     table: { head: ['Measure', 'Normal or target'], rows: [...g.vitals, ...g.warmth] },
     items: g.notes,
-    note: `From: ${g.sources.map((x) => `${x.title} (${x.publisher}, ${x.date})`).join('; ')}`,
   }];
 }
 
@@ -101,14 +103,12 @@ function feedBlocks(f) {
 export function careModel(c, lookup, photos = [], video = null) {
   const wild = c.kind === 'wildlife';
   const blankRows = (n, cols) => Array.from({ length: n }, () => Array(cols).fill(''));
-  // Medicines with a Vet (Y/N) column; a printed wildlife plan keeps the table, with rows to write in, even when empty.
-  const meds = c.medications.map((m) => [m.name, m.how, m.how_often, m.how_long, m.vet === 'Y' ? 'Y' : m.vet === 'N' ? 'N' : '']);
+  // The Medications table, the same as on screen; a printed wildlife plan keeps it, with rows to write in, even when empty.
+  const meds = c.medications.map((m) => MED_COLS.map(([k]) => m[k] || ''));
   const medsBlock = meds.length || wild
     ? [{
         heading: c.prescribed ? `Medications: prescribed by ${c.prescribed.by}` : 'Medications',
-        text: `Vet clinic: ${c.vet_clinic || '______________________________'}`,
-        table: { head: ['Medication', 'How', 'How often', 'How long', 'Vet (Y/N)'], rows: meds.length ? meds : blankRows(3, 5), widths: [2300, 2300, 2000, 2000, PAGE_W - 8600], ...(meds.length ? {} : { rowHeight: 520 }) },
-        note: c.medications.map((m) => (m.tip ? `${m.name}: ${m.tip}` : '')).filter(Boolean).join('\n') || undefined,
+        table: { head: MED_COLS.map(([, h]) => h), rows: meds.length ? meds : blankRows(3, MED_COLS.length), widths: [2450, 1600, 1450, 1250, 1050, PAGE_W - 7800], ...(meds.length ? {} : { rowHeight: 520 }), keep: meds.length <= 8 },
       }]
     : [];
   // The carer's dated notes, with empty rows to write more on the printout.
@@ -123,7 +123,7 @@ export function careModel(c, lookup, photos = [], video = null) {
           ? { heading: 'History', text: c.history }
           : { heading: 'History', table: { head: ['Rescue / reason for coming into care'], rows: blankRows(3, 1), widths: [PAGE_W], rowHeight: 520 } }]
       : []),
-    ...((Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length ? [] : rangesBlocks(c.species_group, [c.animal, c.summary].filter(Boolean).join(' '))),
+    ...((Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length ? [] : rangesBlocks(c.species_group, [animalWords(c), withoutName(c, c.summary)].filter(Boolean).join(' '))),
     { heading: 'Care summary', text: c.summary, tone: 'summary' },
     ...medsBlock,
     ...rehydrationBlocks(c.rehydration),
@@ -160,8 +160,8 @@ export function careModel(c, lookup, photos = [], video = null) {
     // The care video, as a link on the printout.
     watch: video && (video.id || video.url) ? { ...video, url: watchUrl(video) } : null,
     blocks,
-    tickSheet: c.daily_checks.length && !((Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length) ? { items: c.daily_checks, days: tickDays, urgent: c.escalate.urgent } : null,
-    sources: c.sources.map(lookup).filter(Boolean),
+    tickSheet: c.daily_checks.length && !((Number(c.log_days) || 0) <= 1 && !c.medications.length && !c.plan.length) ? { items: c.daily_checks, days: tickDays } : null,
+    sources: planSources(c, lookup),
   };
 }
 
