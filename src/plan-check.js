@@ -21,10 +21,10 @@ const SHAPE = `{"species":"","age":"","sex":"Male|Female|Unknown|","name":"","we
 export function buildCheckPrompt(words, { fromVet = false, drugs = '', form = null } = {}) {
   return `Fill in a short form from what a wildlife ${fromVet ? 'vet' : 'carer'} at ${region().org} said about one animal, so they can check it before their care plan is written. Copy only what was said, sorted into the boxes. Leave a box "" when it wasn't said. Never guess, work anything out or add advice.
 - Speech recognition may mishear drug and species names, and typed notes may have typos: work out what was meant and correct obvious ones.
-- "species": its common name (for example "Koala"). "age": its age or stage (for example "Adult", "Furred joey" or "8 months"). "sex": "Male" or "Female"; "Unknown" only if they said it isn't known. "name": the animal's own name, never a person's. "weight": its latest weight with the unit (for example "7 kg").
+- "species": its common name in full (for example "Koala", or "Ringtail possum" when they say ringtail). "age": its age or stage (for example "Adult", "Furred joey" or "8 months"). "sex": "Male" or "Female"; "Unknown" only if they said it isn't known. "name": the animal's own name, never a person's. "weight": its latest weight with the unit (for example "7 kg").
 - "condition": what is wrong with it or why it is in care, in their words, under 25 words.
 - "medications": only the ones to be given from now on. One already given once and not to be repeated isn't a row. ${MED_TABLE_RULES}
-  - "vet": "Y" if a vet prescribed or dispensed it, "N" if it isn't from a vet, "" if not said. "clinic": the vet clinic it came from, only if said.
+  - "vet": ${fromVet ? '"Y", as this is their vet speaking, unless they say it isn\'t from a vet.' : '"Y" if a vet prescribed or dispensed it, "N" if it isn\'t from a vet, "" if not said.'} "clinic": the vet clinic it came from, only if said.
 - "no_medications": true only if they said there are none to give.
 - "care": what they said it needs, in their words, under 45 words: housing, warmth, food, handling, checks, release. No medicines.
 - "not_known": which of "age", "name" and "weight" they said aren't known, or that it has no name or hasn't been weighed.

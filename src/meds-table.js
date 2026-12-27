@@ -87,13 +87,17 @@ function ownQty(m) {
   return h ? { ...m, qty: h[1], how: h[2] } : m;
 }
 
+// Millilitres read the same way on every line: "one mil", "1ml" and "1 mils" are all "1 mL".
+const NUMBERS = { one: '1', two: '2', three: '3' };
+const sameQty = (v) => v.replace(/^(one|two|three|\d+(?:\.\d+)?)\s*(?:mls?|mils?|millilitres?)$/i, (hit, n) => `${NUMBERS[n.toLowerCase()] || n} mL`);
+
 /** One medicine in the table's shape. */
 export function cleanMed(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const m = { ...r, ...ownQty({ name: text(r.name, 120), qty: text(r.qty, 80), how: text(r.how, 300) }) };
   return {
     name: m.name,
-    qty: m.qty,
+    qty: sameQty(m.qty),
     how: sameHow(m.how),
     how_often: sameOften(text(m.how_often, 160)),
     how_long: sameDays(text(m.how_long, 120)),

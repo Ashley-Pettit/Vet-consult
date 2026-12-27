@@ -3140,7 +3140,7 @@ async function fillCheck(text, before = null, newest = '') {
       withModel(QUICK_MODEL, async () => {
         await ensureProvider();
         return askJson(prompt, signal);
-      }), 'Usually a few seconds');
+      }), 'Usually 5 to 10 seconds');
     const raw = extractJson(reply);
     answers = cleanCheck({ ...raw, medications: (Array.isArray(raw.medications) ? raw.medications : []).map((m) => asSaid(m, text)) });
     // Anything already checked stays, even if the reply left it out.
