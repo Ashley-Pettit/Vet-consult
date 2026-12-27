@@ -2363,7 +2363,7 @@ function medRow(m = {}, { more = [] } = {}) {
   del.innerHTML = X_ICON;
   // Names and clinics wrap too, rather than running out of sight in a one-line box.
   const words = (k, label) => {
-    const box = el('textarea', { name: k, rows: '1', maxlength: k === 'qty' ? '80' : '120', 'aria-label': label, autocomplete: 'off', placeholder: k === 'qty' ? 'e.g. 0.4 mL or 1 tablet' : null });
+    const box = el('textarea', { name: k, rows: '1', maxlength: k === 'qty' ? '80' : '120', 'aria-label': label, autocomplete: 'off', placeholder: k === 'qty' ? 'e.g. 0.4 mL' : null });
     box.value = m[k] || '';
     box.addEventListener('input', () => growBox(box));
     requestAnimationFrame(() => growBox(box));
@@ -2396,16 +2396,19 @@ function medGrid(c, opts) {
     box.focus();
     box.setSelectionRange(name.length, name.length); // ready for the strength
   };
-  const common = el('div', { class: 'eg-common', role: 'group', 'aria-label': 'Common medicines' }, [
-    el('p', { class: 'help', text: 'Common medicines. This adds the name only: write the strength on the bottle, and get the dose for this animal from a vet.' }),
-    el('div', { class: 'eg-chips' }, quickMeds(settings.drugs).map((name) => el('button', { type: 'button', class: 'ck-chip', onclick: () => add(name) }, `+ ${name}`))),
+  // "Add a medicine" and the common ones sit together as one row of buttons, with the dose warning under them.
+  const common = el('div', { class: 'eg-common' }, [
+    el('div', { class: 'eg-chips', role: 'group', 'aria-label': 'Add a medicine' }, [
+      el('button', { type: 'button', class: 'ck-chip eg-add', onclick: () => { const tr = medRow({}, opts); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
+      ...quickMeds(settings.drugs).map((name) => el('button', { type: 'button', class: 'ck-chip', 'aria-label': `Add ${name}`, onclick: () => add(name) }, `+ ${name}`)),
+    ]),
+    el('p', { class: 'help', text: 'A common medicine adds its name only. Write the strength from the bottle, and get the dose for this animal from a vet.' }),
   ]);
   return [
     twice,
     el('div', { class: 'eg-wrap' }, [
       el('table', { class: 'edit-grid eg-meds' }, [el('thead', {}, [el('tr', {}, [...MED_COLS.map(([, h]) => el('th', { scope: 'col', text: h })), el('th', { class: 'eg-x' }, [el('span', { class: 'sr-only', text: 'Remove' })])])]), body]),
     ]),
-    el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow({}, opts); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
     common,
   ];
 }

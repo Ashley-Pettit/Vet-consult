@@ -1835,9 +1835,13 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
 .eg-meds td.eg-x { position: absolute; top: 2px; right: 4px; width: auto; }
 .eg-meds td.eg-x::before { content: none; }
 @media (min-width: 720px) {
-  .eg-meds tr { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 46px 12px 12px; }
+  .eg-meds tr { grid-template-columns: repeat(4, minmax(0, 1fr)) 40px; padding: 10px 12px 12px; }
   .eg-meds td:nth-child(1) { grid-column: span 2; }
   .eg-meds td:nth-child(1)::before { line-height: inherit; }
+  /* The remove button sits at the end of the first row; the vet clinic box runs on under it, to the card's edge. */
+  .eg-meds td.eg-x { position: static; grid-column: 5; grid-row: 1; align-self: end; }
+  .eg-meds td.eg-x .eg-del { height: 44px; }
+  .eg-meds td.eg-clinic { grid-column: 4 / 6; }
 }
 /* The AI voice editor, at the bottom of the editor. */
 .edit-ai { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 22px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -1983,7 +1987,7 @@ main, dialog, .toast { overflow-wrap: break-word; }
 .med-table .mt-missing span { place-self: start; padding: 1px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-weight: 700; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
 /* The editor's version: pick-lists, with a box to write in under the list when "Write" is picked. */
-.eg-meds select, .eg-meds textarea { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 9px 8px; line-height: 1.4; }
+.eg-meds select, .eg-meds textarea, .eg-meds input { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 9px 10px; line-height: 1.4; }
 .eg-meds textarea { resize: none; overflow: hidden; }
 .eg-meds textarea[hidden] { display: none; }
 .eg-meds select + textarea { margin-top: 6px; }
@@ -2131,7 +2135,7 @@ td.ck-gap > .ck-quick { margin-top: 6px; }
 .check-form[data-none="true"] .ck-grid, .check-form[data-none="true"] .ck-none, .check-form:not([data-rows="0"]) .ck-none, .check-form:not([data-none="true"]) .ck-nomeds { display: none; }
 .ck-grid { display: flex; flex-direction: column; gap: 6px; }
 .ck-nomeds { margin: 0; }
-.check-said { border-top: 1px solid var(--line); }
+.check-said { margin-top: -4px; }
 .check-said summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .check-said p { margin: 0 0 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .check-msg { grid-column: 1 / -1; flex-basis: 100%; margin: 0; font-weight: 600; font-size: 0.92rem; line-height: 1.35; color: var(--err); }
@@ -2148,8 +2152,10 @@ td.ck-gap > .ck-quick { margin-top: 6px; }
 #check-say svg { width: 18px; height: 18px; flex: none; }
 
 /* One-tap medicines, and the warning for one that's on the list under two names. */
-.eg-common { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.eg-common .help { margin: 0; }
+.eg-common { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.eg-common .help { margin: 0; font-size: 0.86rem; }
+.eg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-chip.eg-add { border-style: dashed; margin-top: 0; }
 .eg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ck-chip { max-width: 100%; min-height: 40px; padding: 6px 14px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--surface); color: var(--chip-ink, var(--accent)); font: 650 0.9rem/1.2 var(--font); overflow-wrap: anywhere; cursor: pointer; }
 .ck-chip:hover { background: var(--accent-soft); }
