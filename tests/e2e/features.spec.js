@@ -159,7 +159,7 @@ test('How it works: opens from the header and its buttons lead into the app', as
   await page.locator('#open-about').click();
   await expect(page.locator('#view-about')).toBeVisible();
   await expect(page.locator('#view-about h1')).toBeFocused();
-  await expect(page.locator('.feat')).toHaveCount(4);
+  await expect(page.locator('.feat')).toHaveCount(3);
   await expect(page.locator('.steps li')).toHaveCount(3);
   await page.locator('.hero [data-action="example"]').click();
   await expect(page.locator('#view-record')).toBeVisible();

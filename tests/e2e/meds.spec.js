@@ -123,7 +123,7 @@ test('a vet without an account can still prescribe to copy into their PMS; print
   await page.locator('#transcript').fill('Ringtail joey 120 g.');
   await page.locator('#create').click();
   await expect(page.locator('#view-care')).toBeVisible();
-  await page.getByText('Write a prescription (vets only)').click(); // folded away until a vet signs in
+  await page.getByText('Vet only area').click(); // folded away until a vet signs in
   await page.locator('#rx-text').fill('Meloxicam 1.5 mg/mL 0.1 mg/kg sid 5 days 10 mL');
   await page.locator('#rx-prescribe').click();
   await expect(page.locator('#rx-dlg')).toBeVisible();

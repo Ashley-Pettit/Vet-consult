@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { SHARE_CARDS } from '../src/share-cards.js';
 import { execSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -51,6 +52,31 @@ if (process.env.CHANNEL === 'beta') {
 }
 writeFileSync(out + 'sw.js', readFileSync(out + 'sw.js', 'utf8').replace('__VERSION__', version));
 writeFileSync(out + '.nojekyll', '');
+// A small page for each kind of shared link, with its own preview card, which then opens the app (src/share-cards.js).
+const site = `https://companion.bunurongwildlifecare.au/${process.env.CHANNEL === 'beta' ? 'care-beta' : 'care'}/`;
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const open = "location.replace('../' + location.search + location.hash);";
+const openHash = createHash('sha256').update(open).digest('base64');
+for (const { page, title, words, picture } of SHARE_CARDS) {
+  const image = `${site}share/${picture}.jpg?v=1`;
+  mkdirSync(out + page, { recursive: true });
+  writeFileSync(out + page + '/index.html', `<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | Wildlife Welfare Companion</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${openHash}'; style-src 'unsafe-inline'; img-src 'self'">
+<meta name="robots" content="noindex">
+<meta name="description" content="${esc(words)}">
+<meta property="og:type" content="website"><meta property="og:locale" content="en_AU">
+<meta property="og:site_name" content="Wildlife Welfare Companion | Bunurong Wildlife Care">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(words)}">
+<meta property="og:image" content="${image}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(title)}, from Bunurong Wildlife Care, beside a koala in a gum tree">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(words)}"><meta name="twitter:image" content="${image}">
+<link rel="icon" href="../favicon.ico"><link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1d2226;color:#e8ead8;font:500 18px/1.5 system-ui,sans-serif;text-align:center}a{color:#a9c08f}</style>
+<script>${open}</script></head>
+<body><p>Opening the app… <a href="../">Tap here if it doesn’t open.</a></p></body></html>
+`);
+}
 writeFileSync(out + '404.html', html.replace(/<main[\s\S]*<\/main>/, '<main><p>Page not found. <a href="./">Open Wildlife Welfare Companion</a></p></main>').replace(/<script[\s\S]*?<\/script>/g, ''));
 
 // Raw control characters (the zip library behind Word printouts has some inside its strings) can upset the

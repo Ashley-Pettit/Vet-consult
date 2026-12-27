@@ -46,6 +46,36 @@ const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 
 const createdAt = ({ type, data } = {}) => ((type === 'care' ? data.sheet : type === 'doc' ? data.d : type === 'notes' ? data[0] : data) || {}).stamps?.created || 0;
 
+// The same thing made: created at the same moment. Without that it goes by title, as does another try from the same words.
+// Two animals can share a title ("Koala - Adult - Male"), so the title alone doesn't make them the same.
+function sameThing(a, b) {
+  if (a.type !== b.type) return false;
+  const [x, y] = [createdAt(a), createdAt(b)];
+  if (x && x === y) return true;
+  return Boolean(a.title && a.title === b.title) && (!x || !y || a.text === b.text);
+}
+const withoutPhotos = (x) => {
+  const { sheet, d } = x.data;
+  if (sheet && sheet.photos) {
+    const { photos, ...rest } = sheet;
+    return { ...x, data: { ...x.data, sheet: rest } };
+  }
+  return d && d.cage && d.cage.photo ? { ...x, data: { ...x.data, d: { ...d, cage: { ...d.cage, photo: null } } } } : x;
+};
+// What someone chose to save comes first: short of space, Recent gives up its photos, then its oldest things.
+function writeSaved(list) {
+  if (write(local, SAVED, list)) return true;
+  const before = store.loadRecent();
+  if (!before.length) return false;
+  for (let recent = before.map(withoutPhotos); ; recent = recent.slice(0, -1)) {
+    write(local, RECENT, recent.length ? recent : null);
+    if (write(local, SAVED, list)) return true;
+    if (!recent.length) break;
+  }
+  write(local, RECENT, before);
+  return false;
+}
+
 export const store = {
   /** This device's AI use: { month: 'YYYY-MM', models: { id: {requests, input, output} }, last: {...previous month} }. */
   loadUsage(now = new Date()) {
@@ -146,13 +176,29 @@ export const store = {
     const v = read(local, LAST, null);
     return v && typeof v === 'object' && v.type && v.data ? v : null;
   },
+  /** Autosave: what was just made goes to the top of Recent. Short of space, older things give way, first their photos
+   * and then the oldest of them. True once it's kept, "no-photos" if only its words fit, false if there's no room for it
+   * at all, null if the browser lets the app keep nothing (private or embedded pages). */
   saveLast(v) {
-    write(local, LAST, v);
-    // Recent plans: newest first, and older ones dropped if the phone runs short of space.
-    // One entry per thing made: the same title, or the same time created (so a renamed or untitled one isn't listed twice).
+    if (!local()) return null;
+    const older = this.loadRecent().filter((x) => !sameThing(v, x)).slice(0, RECENT_MAX - 1);
+    write(local, LAST, null); // the newest used to be kept twice, which filled phones up
+    if (write(local, RECENT, [v, ...older])) return true;
+    for (let list = older.map(withoutPhotos); ; list = list.slice(0, -1)) {
+      if (write(local, RECENT, [v, ...list])) return true;
+      if (!list.length) break;
+    }
+    return write(local, RECENT, [withoutPhotos(v)]) ? 'no-photos' : false;
+  },
+  /** Whether this is in Recent. */
+  inRecent(v) {
     const made = createdAt(v);
-    let list = [v, ...this.loadRecent().filter((x) => !(x.type === v.type && ((x.title && x.title === v.title) || (made && createdAt(x) === made))))].slice(0, RECENT_MAX);
-    while (list.length && !write(local, RECENT, list)) list = list.slice(0, -1);
+    return Boolean(made) && this.loadRecent().some((x) => x.type === v.type && createdAt(x) === made);
+  },
+  /** The saved copy of a plan in Recent, or undefined. */
+  savedCopy(v) {
+    const made = v && v.type === 'care' ? createdAt(v) : 0;
+    return made ? this.loadSaved().find((p) => p.sheet && createdAt({ type: 'care', data: p }) === made) : undefined;
   },
   loadRecent() {
     const v = read(local, RECENT, []);
@@ -160,6 +206,10 @@ export const store = {
     // Saved before Recent existed: the last thing made still shows.
     const last = this.loadLast();
     return list.length || !last ? list : [last];
+  },
+  /** Puts Recent back after "Clear recent". */
+  putRecent(list) {
+    return write(local, RECENT, list);
   },
   clearRecent() {
     write(local, RECENT, null);
@@ -202,12 +252,10 @@ export const store = {
   },
   /** Add or update a saved plan. False if the phone is out of space. */
   savePlan(entry) {
-    const list = [entry, ...this.loadSaved().filter((x) => x.id !== entry.id)].slice(0, SAVED_MAX);
-    return write(local, SAVED, list);
+    return writeSaved([entry, ...this.loadSaved().filter((x) => x.id !== entry.id)].slice(0, SAVED_MAX));
   },
   updateSaved(id, changes) {
-    const list = this.loadSaved().map((x) => (x.id === id ? { ...x, ...changes } : x));
-    return write(local, SAVED, list);
+    return writeSaved(this.loadSaved().map((x) => (x.id === id ? { ...x, ...changes } : x)));
   },
   removeSaved(id) {
     write(local, SAVED, this.loadSaved().filter((x) => x.id !== id));

@@ -1,17 +1,19 @@
-// When something was made, last edited and last shared. Kept inside the plan, note or document itself as
-// `stamps: { created, edited, shared }` (milliseconds), so it stays with it when it's saved, reopened or shared.
-// Never sent to the AI (the prompts leave it out), and never guessed: things made before December 2026 have none.
+// When something was made, last edited and last shared, and who made it. Kept inside the plan, note or document itself
+// as `stamps: { created, edited, shared }` (milliseconds) plus `by` ("vet" or "carer", with `signed` when that vet was
+// signed in), so it stays with it when it's saved, reopened or shared. Never sent to the AI (the prompts leave it out),
+// and never guessed: things from before December 2026 have no times, and before 27 December 2026 don't say who made them.
 const KEYS = ['created', 'edited', 'shared'];
 const LABEL = { created: 'Created', edited: 'Edited', shared: 'Shared' };
 
-/** Only the times that make sense, or null when there are none. */
+const madeBy = (raw) => (raw.by === 'vet' ? { by: 'vet', ...(raw.signed === true ? { signed: true } : {}) } : raw.by === 'carer' ? { by: 'carer' } : {});
+/** Only the times that make sense (and who made it, if that's known), or null when there are none. */
 export function cleanStamps(raw) {
   const out = {};
   for (const k of KEYS) {
     const n = Number(raw && typeof raw === 'object' ? raw[k] : 0);
     if (Number.isFinite(n) && n > 1e12 && n < 1e14) out[k] = Math.round(n);
   }
-  return Object.keys(out).length ? out : null;
+  return Object.keys(out).length ? { ...out, ...madeBy(raw) } : null;
 }
 /** { stamps } to spread into a cleaned-up plan, or nothing. */
 export const keepStamps = (raw) => {
@@ -19,12 +21,21 @@ export const keepStamps = (raw) => {
   return s ? { stamps: s } : {};
 };
 
-/** Just made. */
-export const stampNew = (x, at = Date.now()) => ({ ...x, stamps: { created: at } });
+/** Just made. `who` is { by: 'vet' | 'carer', signed }. */
+export const stampNew = (x, at = Date.now(), who = {}) => ({ ...x, stamps: { created: at, ...madeBy(who) } });
 /** Just changed: keeps when it was made and shared, taken from the version before the change. */
 export const stampEdited = (x, before = x, at = Date.now()) => ({ ...x, stamps: { ...(before && before.stamps), edited: at } });
 /** Just shared. */
 export const stampShared = (x, at = Date.now()) => ({ ...x, stamps: { ...x.stamps, shared: at } });
+
+/** "Vet created", "Carer created", or nothing when it isn't known. */
+export const madeLabel = (stamps) => ({ vet: 'Vet created', carer: 'Carer created' })[(cleanStamps(stamps) || {}).by] || '';
+/** Something shared by someone else says "Vet created" only if that vet was signed in, as anyone can pick Vet. */
+export function fromSomeoneElse(x) {
+  if (!x || !x.stamps || x.stamps.by !== 'vet' || x.stamps.signed) return x;
+  const { by, ...stamps } = x.stamps;
+  return { ...x, stamps };
+}
 
 /** For JSON.stringify: leaves the times out of what the AI reads. */
 export const dropStamps = (k, v) => (k === 'stamps' ? undefined : v);

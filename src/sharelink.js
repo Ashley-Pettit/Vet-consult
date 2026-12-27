@@ -1,5 +1,8 @@
 // Share a plan as a link, with no database: the plan itself is packed (compressed) into the link's #fragment.
 // The part after # never leaves the phone when the link is opened, so the plan isn't sent to any server.
+// Links go through a small page for what they are ("koala-care-plan/"), so they preview well: see share-cards.js.
+import { sharePage } from './share-cards.js';
+
 export const SITE_URL = 'https://companion.bunurongwildlifecare.au/care/';
 
 const toB64url = (bytes) => {
@@ -43,14 +46,14 @@ export async function unpackPlan(code) {
 }
 
 // Links point at the address the app is open on (GitHub Pages, the Bunurong Wildlife Care address, or a test server).
-const linkBase = (here) => (here && /github\.io$|(^|\.)bunurongwildlifecare\.au$|localhost|127\.0\.0\.1/.test(here.hostname) ? here.origin + here.pathname : SITE_URL);
+const linkBase = (here) => (here && /github\.io$|(^|\.)bunurongwildlifecare\.au$|localhost|127\.0\.0\.1/.test(here.hostname) ? here.origin + here.pathname.replace(/[^/]*$/, '') : SITE_URL);
 
 /** The app's own address, for the Share button at the top: the live site, even when opened from beta. */
 export const appLink = (here = typeof location !== 'undefined' ? location : null) => linkBase(here).replace('/care-beta/', '/care/');
 
 /** A full link to the plan on the website (also from inside Claude, so it opens anywhere). */
 export async function planLink(obj, here = typeof location !== 'undefined' ? location : null) {
-  return `${linkBase(here)}#p=${await packPlan(obj)}`;
+  return `${linkBase(here)}${sharePage(obj)}#p=${await packPlan(obj)}`;
 }
 
 const api = (proxyUrl) => `${String(proxyUrl).replace(/\/+$/, '')}/share`;
@@ -74,11 +77,11 @@ export async function storePlan(obj, proxyUrl, { edit = false } = {}, fetchImpl 
  * short. Falls back to the long link (the plan packed inside it) when the proxy can't be reached. */
 export async function shortPlanLink(obj, proxyUrl, here = typeof location !== 'undefined' ? location : null, fetchImpl) {
   const j = await storePlan(obj, proxyUrl, {}, fetchImpl);
-  return j ? `${linkBase(here)}#s=${j.id}` : planLink(obj, here);
+  return j ? `${linkBase(here)}${sharePage(obj)}#s=${j.id}` : planLink(obj, here);
 }
 
 /** The review link for a stored, editable plan: whoever opens it can change that same plan. */
-export const reviewLink = (id, key, here = typeof location !== 'undefined' ? location : null) => `${linkBase(here)}#r=${id}.${key}`;
+export const reviewLink = (id, key, sheet = null, here = typeof location !== 'undefined' ? location : null) => `${linkBase(here)}${sharePage({ type: 'care', sheet }, { forReview: true })}#r=${id}.${key}`;
 
 /** Fetch a stored plan: { plan, updated }. Throws an Error with code 'expired' (not found) or 'offline'. */
 export async function fetchSharedPlan(id, proxyUrl, fetchImpl = fetch) {
@@ -125,6 +128,8 @@ export const linkCode = (hash = '') => (hash.startsWith('#p=') ? hash.slice(3) :
 
 /** The cage chart link in a QR code: "#c=<id>.<key>". Whoever scans it can read the chart and add to it. */
 export const cageLink = (id, key, here = typeof location !== 'undefined' ? location : null) => `${linkBase(here)}#c=${id}.${key}`;
+/** The same chart, for sending in a message. The QR code keeps the short one, as fewer dots scan more easily. */
+export const cageShareLink = (id, key) => cageLink(id, key).replace('#', `${sharePage({ type: 'doc', kind: 'cage' })}#`);
 export function cageHash(hash = '') {
   const m = /^#c=([a-zA-Z0-9]{10,16})\.([a-zA-Z0-9]{20,32})$/.exec(hash);
   return m ? { id: m[1], key: m[2] } : null;

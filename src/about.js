@@ -30,7 +30,7 @@ export const ABOUT_HTML = `
 <div class="hero">
   <p class="eyebrow">How it works</p>
   <h1 tabindex="-1">More time with the animals, less time writing it up</h1>
-  <p class="lede">Talk through the rescue, the day’s care or what you want to ask the vet, the way you would to another carer. Wildlife Welfare Companion writes it up properly, ready to copy into your records, a text or an email.</p>
+  <p class="lede">Talk through the animal and its care, or what you want to ask the vet, the way you would to another carer. Wildlife Welfare Companion writes it up properly, ready to share, print or copy into your records.</p>
   <div class="hero-ctas">
     <button type="button" class="btn primary" data-action="start">Start talking</button>
     <button type="button" class="btn ghost" data-action="example">Try the example</button>
@@ -43,19 +43,18 @@ export const ABOUT_HTML = `
     <div class="mock-arrow">${I.mic}</div>
     <div class="mock-note">
       <span class="mock-label">You get</span>
-      <p><b>Where found</b> Gravel pull-over, south side of the Bass Highway, east of the Kilcunda bridge</p>
-      <p><b>Animal</b> Bare-nosed wombat, adult female, 24 kg</p>
-      <p><b>Condition</b> Severe mange, flanks and back; graze, left shoulder</p>
-      <p><b>Check</b> Case number?</p>
+      <p><b>Care plan</b> Wombat - Female - 24 kg</p>
+      <p><b>History</b> Hit by a car on the Bass Highway near Kilcunda, picked up at 9.40</p>
+      <p><b>Care summary</b> Bad mange on both flanks and a graze on the left shoulder</p>
+      <p><b>Not in the title yet</b> Age, name</p>
     </div>
   </div>
 </div>
 
 <section class="about-sec">
-  <h2>Four tools for carers</h2>
+  <h2>Three tools for carers</h2>
   <div class="feats">
     ${feature(I.heart, 'Care plan', 'Handing an animal to another carer? Get a complete plan: medications, a day-by-day routine, housing, feeding and release, based on your state’s wildlife guidance (Victoria or Queensland), with the species-specific points right where you need them.')}
-    ${feature(I.cal, 'Daily care log', 'Weight, feeds, meds, toileting and behaviour in one tidy entry. If something sounds worrying, like weight loss or going off food, it suggests a vet check.')}
     ${feature(I.steth, 'For the vet', 'Before a vet visit, talk through what’s been happening. You get a one-minute summary with your questions written out, so nothing gets forgotten in the room.')}
     ${feature(I.ask, 'MOP plan', 'A member of the public is holding an animal until help arrives? Get a short, plain plan they can follow right now: keeping it warm, dark and quiet, what not to feed, and when to call back straight away.')}
   </div>
@@ -66,13 +65,13 @@ export const ABOUT_HTML = `
   <ol class="steps">
     <li><span class="step-n">1</span><div><h3>Pick and talk</h3><p>Choose what you’re making, tap the big mic and talk. Pause, ramble, correct yourself. It copes.</p></div></li>
     <li><span class="step-n">2</span><div><h3>Check</h3><p>A short <b>check</b> list shows anything missing or unclear, like a case number or an exact location.</p></div></li>
-    <li><span class="step-n">3</span><div><h3>Copy</h3><p>Copy it into your records, a spreadsheet, a text or an email. Tap <b>Add more info</b> if you forgot something.</p></div></li>
+    <li><span class="step-n">3</span><div><h3>Share or print</h3><p>Send it as a link, Word or PDF, print it for the fridge, or copy it into your records. Tap <b>Edit</b> if you forgot something.</p></div></li>
   </ol>
 </section>
 
 <section class="about-sec">
   <h2>Working with a vet?</h2>
-  <p>Hand them the app and tap <b>Vet</b> at the top. It remembers which one was used last. Shorthand is fine. They get a <b>care plan</b> written for you, and <b>clinical notes</b> to copy straight into their own system, both from the same few words. Tap <b>Carer</b> to switch back.</p>
+  <p>Hand them the app and tap <b>Vet</b> at the top. It remembers which one was used last. Shorthand is fine. They get a <b>care plan</b> written for you, and <b>SOAP notes</b> to copy straight into their own system, both from the same few words. Tap <b>Carer</b> to switch back.</p>
 </section>
 
 <section class="about-sec" data-meds>
@@ -83,7 +82,7 @@ export const ABOUT_HTML = `
       <h3>The carer starts the plan</h3>
       <ol>
         <li>The <b>carer</b> creates the care plan.</li>
-        <li>They tap <b>Ask a vet to review</b> and send the link to their vet.</li>
+        <li>They tap <b>Ask a vet about medications</b> and send the link to their vet.</li>
         <li>The <b>vet</b> opens it and checks or changes the medicines. The carer’s copy shows what changed.</li>
         <li>The vet taps <b>Write a prescription</b>, prints it and signs it by hand.</li>
         <li>The <b>carer</b> collects the signed script.</li>
@@ -107,7 +106,7 @@ export const ABOUT_HTML = `
   <h2>Made for carers on the go</h2>
   <ul class="ticks">
     <li><b>Phone-first.</b> Big buttons, a mic you can hit with a gloved thumb, and the screen stays awake while you talk.</li>
-    <li><b>Never invents.</b> If you didn’t say it, it isn’t in the record. Doses are only ever written as you said them.</li>
+    <li><b>Sticks to your words.</b> It’s told never to make up details or doses, and it lists what’s missing. AI can still slip, so check it.</li>
     <li><b>Photos help.</b> Add a photo of a wound or the animal’s coat and it describes only what’s clearly visible.</li>
     <li><b>Tells you if it stops listening.</b> A double beep and a buzz, so you’re not talking to a sleeping phone.</li>
   </ul>
@@ -117,7 +116,7 @@ export const ABOUT_HTML = `
   <div class="safe-icon">${I.shield}</div>
   <div>
     <h2>You stay in charge</h2>
-    <p>Wildlife Welfare Companion drafts. You decide. Nothing is saved to a server by the app. Check every record, and always follow your vet’s instructions for medications.</p>
+    <p>Wildlife Welfare Companion drafts. You decide. What you make stays on your device unless you share it. Check every record, and always follow your vet’s instructions for medications.</p>
   </div>
 </section>
 
@@ -126,7 +125,7 @@ export const ABOUT_HTML = `
   <details class="faq"><summary>Do I need to talk a special way?</summary><p>No. Talk the way you would to another carer. Say “full stop” or “new line” if you like, but you don’t have to.</p></details>
   <details class="faq"><summary>What if it mishears a species or place?</summary><p>It fixes obvious mishearings and lists them in the check list so you can confirm.</p></details>
   <details class="faq"><summary>Which devices does it work on?</summary><p>Phones, tablets and computers. On a phone it uses your keyboard’s own voice typing, which works well on iPhone and Android.</p></details>
-  <details class="faq"><summary>Where do my words go?</summary><p>Your phone or browser’s voice typing turns speech into text, and Claude writes the record. Nothing is stored by Wildlife Welfare Companion.</p></details>
+  <details class="faq"><summary>Where do my words go?</summary><p>Your phone or browser’s voice typing turns speech into text, and Claude writes the record. What you make is saved on your own device. If you share a link, a copy is kept for 90 days so the link works.</p></details>
   <details class="faq"><summary>How do I keep the Department records?</summary><p>Open <b>Plans</b> (the book at the top), then <b>Records</b>. Tap <b>Import Excel</b> once to bring in your records sheet, or tap <b>Add to Department records</b> on a care plan or intake record. Pick from the Department’s lists and the codes fill themselves in. <b>Excel</b> gives you the whole sheet with codes and a To finish tab, <b>Paper form</b> gives the Department’s Word form, and <b>Copy rows</b> pastes straight into your own sheet. Records stay on that phone or computer.</p></details>
   <details class="faq"><summary>Emergency?</summary><p>In Victoria, call Wildlife Victoria 24/7 on <a href="tel:+61384007300">03 8400 7300</a>. In Queensland, call RSPCA Queensland on <a href="tel:+611300264625">1300 ANIMAL (1300 264 625)</a>, 7am to 7pm.</p></details>
 </section>

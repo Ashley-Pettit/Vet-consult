@@ -40,6 +40,11 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))),
+      .catch(() => {
+        // With no internet, a shared link's own page (koala-care-plan/) goes to the app, which says what's wrong. The
+        // browser keeps the part after # when it's sent on.
+        if (req.mode === 'navigate' && url.pathname !== new URL(self.registration.scope).pathname && !/\/[^/]+\.html$/.test(url.pathname)) return Response.redirect(self.registration.scope);
+        return caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'));
+      }),
   );
 });

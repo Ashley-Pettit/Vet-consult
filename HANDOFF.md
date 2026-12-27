@@ -121,6 +121,7 @@ To check a new setup, submit a clearly labelled fictional observation and confir
   - KV `USERS` (care-users): vet accounts (`u:`), sessions (`s:`, hashed tokens), failed sign-ins (`f:`), endorsement records (`e:`), prescription records (`rx:`).
   - Secret `ADMIN_KEY`: Ash sets it in the Cloudflare dashboard. Entered once in Settings > Admin > Vet accounts to approve vets and set new passwords.
 - **Short links:** `shortPlanLink` stores the plan and falls back to the long `#p=` link if the proxy can't be reached (for example inside Claude).
+- **Link previews (`src/share-cards.js`):** Messages, WhatsApp and Teams read a page's tags without running scripts, so every kind of link goes through its own small page ("koala-care-plan/", "summary-for-the-vet/"), made by `scripts/build.mjs`, with its own title, words and picture (`public/share/*.jpg`, 1200 x 630, made from the koala photo in `og.jpg`). It then opens the app. The page's name gives the animal group and the kind of document only; which plan it is stays after the `#`. QR codes keep the short address. The words sent with a link come from `linkWords`; `copyLink` also copies a named link for email and Word.
 - **Endorsement (`src/endorse.js`):** only a signed-in vet the admin has approved, tapping Endorse. Never automatic. The server records each endorsement; the app looks it up, so a hand-typed one shows as unconfirmed. It comes off if the medications change (other edits keep it).
 - **Vet review:** a carer taps "Ask a vet to review"; the vet edits and endorses that same stored plan; the carer's saved copy refreshes when opened.
 - **Prescriptions (`src/rx.js`, `src/rx-docx.js`):** S4 and S8, one named animal, approved vets only (the server issues the number). Word only. Victorian rules: a printed script must be signed by the vet in their own handwriting, never pre-signed, so there is no signature image. S8 quantities and repeats in words and figures.
@@ -142,7 +143,7 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
 - **Title prompts (`src/animal-title.js`):** species, age, sex, name and weight at the top of Edit plan build the title ("Care plan - Koala - Adult - Male - Bruce - 7 kg"), kept with the plan as `about`. The plan shows what's still missing; printouts don't. Use `animalWords(c)`, not `c.animal`, wherever words pick guidance: an adult koala called Joey must not get joey temperatures.
 - **Sources:** a wildlife plan shows one, the chosen state's code of practice (`codes` in `src/region.js`; Queensland koalas have their own). The wider library still grounds the plan (`c.sources` is kept), it just isn't listed.
 - **Daily tick sheet (Word, PDF, fridge print):** no vet help or emergency boxes, no Initials row. The feeding chart keeps both. Word's blue double underlines came from double spaces it saw as grammar mistakes, so printouts are now marked "don't check" throughout.
-- **Vet mode:** a "!" on SOAP notes explains S, O, A and P. The prescribing box is folded away unless a vet is signed in.
+- **Vet mode:** a "!" on the SOAP notes button explains S, O, A and P. The prescribing box ("Vet only area") is folded away unless a vet is signed in.
 - **Checked with a live AI reply** on beta, 27 December (one koala plan, Carer, VIC): title, table, blanks and source were right. It wrote "Panadol (paracetamol)" for "Panadol", so `asSaid` now also takes the AI's extra names and reasons off a medicine's name, and keeps which product it is ("Metacam (cat)"). **Not tested:** the printout in Microsoft Word itself.
 
 ## Department records (Plans → Records)
@@ -152,6 +153,16 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
 - **In:** Import Excel (her workbook; codes are recalculated, so the broken link to her old lookup file doesn't matter), Add animal, or **Add to Department records** on a wildlife care plan or an intake record. Values read from the words are listed in the editor for checking; postcodes come from a 4-digit number or a short list of Bass Coast and South Gippsland places.
 - **Out:** Excel (her layout, live VLOOKUP code columns with cached results, dropdowns, a To finish tab and the lookup tables inside), Paper form (her Word form filled in, for the shown records), Copy rows (tab-separated A to T for pasting into her sheet).
 - **Version:** Settings → Admin shows the commit the build came from (`__BUILD__`, set in `scripts/build.mjs`).
+
+## Plans, Recent and the Back button, 27 December 2026
+
+- **Who made it:** `stamps.by` is "vet" or "carer" (the Carer or Vet switch, or a signed-in vet), shown as a "Vet created" or "Carer created" pill in Plans and at the top of a plan. Things made before 27 December 2026 have none: never guess it. On something shared by someone else, "Vet created" shows only if that vet was signed in to an approved account (`stamps.signed`, `fromSomeoneElse`), as anyone can pick Vet.
+- **What it is:** each row in Saved and Recent has a coloured label (`rowPills`): care plans green, SOAP notes blue, other documents brown. SOAP notes can't be saved yet, so they're only in Recent.
+- **Autosave:** everything made goes to the top of Recent (12 kept, expert opinions never). Short of space, older things in Recent lose their photos and then go, before the newest does; something chosen with Save comes before all of Recent (`src/storage.js`). `css.last` is no longer written: it kept the newest twice. Two animals with the same title are both kept.
+- **Back button (`src/trail.js`):** every screen and dialog is a step in the browser's history. "working" and "edit" give way to whatever comes next. Browsers skip steps added without a tap, so a plan opened from a link gets its home step at the first tap. The app's own Back buttons call `trail.back()`. Off inside Claude.
+- **The editor:** Back, Plans and the logo keep what was typed (with Undo). Only Cancel drops it (also with Undo).
+- **Vet only area:** the prescribing box is a marked-off panel under the medicines. The "!" on the SOAP notes button opens the S, O, A, P pop-up.
+- **Privacy policy and How it works** were corrected to match what the app does (shared copies kept 90 days, vet accounts). **Ash to read the privacy wording before it goes live.**
 
 ## Created, edited and shared times
 

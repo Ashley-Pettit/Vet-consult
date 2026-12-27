@@ -12,6 +12,7 @@
   --accent-ink: #ffffff;
   --accent-soft: #eef2e8;
   --chip-ink: #556b44; /* accent text on the soft chip background, AA contrast */
+  --soap: #2f5f8f; --soap-ink: #ffffff; --doc: #6a5d4d; --doc-ink: #ffffff; /* SOAP notes and other documents in Plans; care plans are the accent */
   --rec: #c62828;
   --rec-soft: #fde3e3;
   --warn: #8a5300;
@@ -32,7 +33,7 @@
   :root:not([data-theme="light"]) {
     --bg: #1d2226; --surface: #262d33; --ink: #e8ead8; --muted: #a9ad9f; --line: #3a434a;
     --brand: #2b3138; --brand-ink: #ffffff; --leaf: #c47a68;
-    --accent: #a9c08f; --accent-ink: #13190f; --accent-soft: #2f3a2a; --chip-ink: #a9c08f;
+    --accent: #a9c08f; --accent-ink: #13190f; --accent-soft: #2f3a2a; --chip-ink: #a9c08f; --soap: #9cc3ea; --soap-ink: #0f1c29; --doc: #cdbfa9; --doc-ink: #1e1911;
     --rec: #ff7a6e; --rec-soft: #3a1d1b; --warn: #f4bd66; --warn-soft: #2b2213; --warn-line: #5a4520;
     --err: #ff8a7a; --err-soft: #3a1b17; --logo-ink: #04121f;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); color-scheme: dark;
@@ -41,7 +42,7 @@
 :root[data-theme="dark"] {
   --bg: #1d2226; --surface: #262d33; --ink: #e8ead8; --muted: #a9ad9f; --line: #3a434a;
   --brand: #2b3138; --brand-ink: #ffffff; --leaf: #c47a68;
-  --accent: #a9c08f; --accent-ink: #13190f; --accent-soft: #2f3a2a; --chip-ink: #a9c08f;
+  --accent: #a9c08f; --accent-ink: #13190f; --accent-soft: #2f3a2a; --chip-ink: #a9c08f; --soap: #9cc3ea; --soap-ink: #0f1c29; --doc: #cdbfa9; --doc-ink: #1e1911;
   --rec: #ff7a6e; --rec-soft: #3a1d1b; --warn: #f4bd66; --warn-soft: #2b2213; --warn-line: #5a4520;
   --err: #ff8a7a; --err-soft: #3a1b17; --logo-ink: #04121f;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); color-scheme: dark;
@@ -697,7 +698,7 @@ textarea.is-example { border-style: dashed; border-color: var(--warn-line); back
 .seg span { display: block; min-width: 64px; min-height: 40px; padding: 9px 16px; border-radius: 999px; text-align: center; font-weight: 700; font-size: 0.92rem; color: var(--muted); }
 .seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
 .seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-#region-seg span { min-width: 52px; padding: 9px 12px; }
+#region-seg span { min-width: 52px; padding: 11px 12px; }
 
 /* Discharge instructions: a separate plain-English plan, not part of the clinical record */
 .discharge-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--accent-soft); }
@@ -1033,7 +1034,7 @@ body[data-kb="open"] #view-record { padding-bottom: 40vh; } /* a steady amount, 
 .bar { grid-template-columns: 92px 1fr 92px; }
 .bar-right { display: flex; justify-content: flex-end; gap: 4px; }
 .bar > #open-about { justify-self: start; }
-.recent-item:first-child { border-color: var(--accent); }
+.recent-list li:first-child .recent-item { border-color: var(--accent); }
 
 /* Light / dark switch at the top: dark by default */
 .bar-left { display: flex; justify-content: flex-start; gap: 4px; }
@@ -1826,10 +1827,12 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
 /* Phones: each medicine stacks into a little card with its labels, as five columns won't fit. */
 @media (max-width: 719px) {
   .eg-meds thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .eg-meds tr { display: grid; grid-template-columns: 1fr 44px; gap: 6px 4px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; }
-  .eg-meds td { display: block; grid-column: 1; padding: 0; }
+  .eg-meds tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; }
+  .eg-meds td { display: block; min-width: 0; padding: 0; }
+  .eg-meds td:nth-child(1), .eg-meds td:nth-child(6) { grid-column: 1 / -1; }
+  .eg-meds td:nth-child(1)::before { line-height: 1.7rem; }
   .eg-meds td::before { content: attr(data-label); display: block; margin: 0 0 3px; font-size: 0.85rem; color: var(--muted); }
-  .eg-meds td.eg-x { grid-column: 2; grid-row: 1; }
+  .eg-meds td.eg-x { position: absolute; top: 2px; right: 4px; width: auto; }
   .eg-meds td.eg-x::before { content: none; }
 }
 /* The AI voice editor, at the bottom of the editor. */
@@ -1996,25 +1999,37 @@ main, dialog, .toast { overflow-wrap: break-word; }
 .about-missing { margin: 6px 0 0; font-size: 0.92rem; color: var(--muted); }
 .about-missing .link { min-height: 32px; }
 
-/* What are SOAP notes? A tap on the ! opens it. */
-.soap-help { margin: -4px 0 0; }
-.soap-help summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-weight: 600; color: var(--accent); }
-.soap-help summary::-webkit-details-marker { display: none; }
-.soap-help summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
-.soap-bang { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; line-height: 1; }
-.soap-help dl { margin: 4px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.soap-help dt { font-weight: 700; }
-.soap-help dd { margin: 1px 0 10px; line-height: 1.45; }
-.soap-help dd:last-child { margin-bottom: 0; }
+/* A "!" on the corner of the SOAP notes button, and the pop-up it opens just under the buttons. */
+.mode-cell { position: relative; display: flex; min-width: 0; }
+.mode-cell[hidden] { display: none; }
+.mode-cell label { flex: 1; }
+body[data-role="vet"] .mode .mode-cell { order: -1; }
+.helper { position: absolute; top: -13px; right: -9px; z-index: 2; width: 38px; height: 38px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.helper i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--soap); color: var(--soap-ink); font: normal 800 0.88rem/1 var(--font); box-shadow: 0 0 0 2px var(--bg); transition: transform .12s; }
+.helper:hover i, .helper[aria-expanded="true"] i { transform: scale(1.14); }
+.helper:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; border-radius: 50%; }
+#view-record { position: relative; }
+.helper-pop { position: absolute; z-index: 6; max-width: 460px; padding: 6px 6px 14px 16px; border: 1.5px solid var(--soap); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28); }
+.helper-pop[hidden] { display: none; }
+.helper-pop::before { content: ''; position: absolute; top: -8px; left: calc(var(--at, 50%) - 7px); width: 13px; height: 13px; border: solid var(--soap); border-width: 1.5px 0 0 1.5px; background: var(--surface); transform: rotate(45deg); }
+.helper-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.helper-pop dl { margin: 0 10px 0 0; }
+.helper-pop dt { font-weight: 700; }
+.helper-pop dd { margin: 1px 0 10px; line-height: 1.45; }
+.helper-pop dd:last-child { margin-bottom: 0; }
 
 /* The vet's prescribing box, folded away under the table. */
-.rx-fold { margin-top: 12px; border-top: 1px solid var(--line); }
-.rx-fold > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--muted); }
+.rx-fold { margin-top: 18px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--accent-soft); overflow: hidden; }
+.rx-fold > summary { position: relative; display: grid; gap: 3px; padding: 11px 44px 12px 14px; cursor: pointer; list-style: none; }
+.vet-area { display: flex; align-items: center; gap: 7px; font: 700 0.95rem/1.2 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--chip-ink, var(--accent)); }
+.vet-area svg { width: 17px; height: 17px; flex: none; }
+.vet-area-does { font-size: 0.92rem; color: var(--ink); }
 .rx-fold > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .rx-fold > summary::-webkit-details-marker { display: none; }
-.rx-fold > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
-.rx-fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
-.rx-fold .rxbox { margin-top: 0; }
+.rx-fold > summary::after { content: ''; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.rx-fold[open] > summary::after { transform: rotate(-135deg); margin-top: -2px; }
+.rx-fold[open] > summary { border-bottom: 1.5px solid var(--accent); }
+.rx-fold .rxbox { margin: 0; padding: 12px 14px 14px; border: 0; border-radius: 0; background: var(--surface); }
 ul.sources { list-style: none; padding-left: 0; }
 
 @media (max-width: 719px) {
@@ -2031,3 +2046,35 @@ ul.sources { list-style: none; padding-left: 0; }
   .about-species { grid-column: 1 / -1; }
 }
 @media print { .about-missing, .rx-fold, .meds-acts { display: none !important; } }
+
+/* Plans: what each row is (its colour and words), then a pill for who made it. The pill is at the top of a plan too. */
+.row-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 0 100%; margin: 3px 0 2px; }
+.kind-tag { padding: 2px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--doc); color: var(--doc-ink); }
+.kind-care { background: var(--accent); color: var(--accent-ink); }
+.kind-notes, .kind-polish { background: var(--soap); color: var(--soap-ink); }
+.made-pill { padding: 1px 9px; border: 1.5px solid var(--muted); border-radius: 999px; font-size: 0.76rem; font-weight: 700; line-height: 1.5; white-space: nowrap; color: var(--ink); }
+.made-pill.by-vet { border-color: var(--accent); background: var(--accent-soft); color: var(--chip-ink, var(--accent)); }
+.stamps { align-items: center; }
+.recent-hint { margin: 0 0 10px; font-size: 0.88rem; line-height: 1.45; }
+@media print { .made-pill, .autosaved { display: none !important; } }
+.row-dates { display: flex; flex-wrap: wrap; gap: 0 14px; flex: 1 0 100%; font-variant-numeric: tabular-nums; }
+/* A saved plan is one card: open it by tapping the top, its own Edit, Rename and Remove along the bottom. */
+.saved-item { gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.saved-item .saved-open { border: 0; border-radius: 0; }
+.saved-item .saved-acts { padding: 0 4px; border-top: 1px solid var(--line); }
+.saved-item:has(input.saved-name) { padding: 10px; }
+.saved-item:has(input.saved-name) .saved-acts { border-top: 0; padding: 8px 0 0; }
+.saved-list { gap: 12px; }
+/* Phones: four tabs on one line, and the plan's three buttons with room around their words. */
+@media (max-width: 480px) {
+  .lib-tabs { grid-template-columns: 1fr 1fr 1.32fr 1.08fr; }
+  .lib-tabs .set-tab { font-size: 0.84rem; padding: 0 2px; white-space: nowrap; }
+  .care-actions { grid-template-columns: 0.86fr 1.2fr 1fr; }
+}
+@media (min-width: 720px) { .care-actions .btn { padding-left: 18px; padding-right: 18px; } }
+.usage { margin-top: 14px; }
+@media (max-width: 480px) {
+  .usage .usage-table { font-size: 0.78rem; }
+  .usage .usage-table th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  .usage .usage-table th, .usage .usage-table td { padding: 5px 3px; }
+}
