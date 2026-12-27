@@ -171,6 +171,9 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
   the form opens blank with their words showing. The same words again reopen the form with no call. It's kept over a refresh.
 - **Not covered:** a care plan made from finished SOAP notes, MOP plans and other documents. Try again (thumbs down) reuses the
   confirmed answers.
+- **Common medicines (Linda):** one-tap buttons under the medicines, in the form and in Edit plan: `COMMON_MEDS` in
+  `src/drugs.js`, then the person's own from Settings. Names only, never a dose, as the guidance leaves that to a vet.
+  `sameMedicine` warns when one is on the list under two names (Panadol and paracetamol), on the plan, printouts and text.
 - The two care plan examples have their forms written in `EXAMPLE_FORMS`, so opening one makes no AI call.
 - The browser tests that make a care plan (`tests/e2e`) were written before this step and need to go through the form.
 - **Links:** `?Bruce` after the page name is only for people to read (`nameTag` in `src/sharelink.js`). The preview card can't

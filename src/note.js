@@ -7,7 +7,7 @@ import { MED_CHOICES, cleanMed, medLine, planMeds } from './meds-table.js';
 import { animalWords, cleanAbout, plainSpecies, titleFrom, withoutName } from './animal-title.js';
 import { speciesGroupsForPrompt, SPECIES_GROUP_IDS, rangesFor } from './species-ranges.js';
 import { careVideoFor, watchUrl } from './videos.js';
-import { drugsForPrompt, dropUnsaidBrands } from './drugs.js';
+import { drugsForPrompt, dropUnsaidBrands, sameMedicine } from './drugs.js';
 import { shorthandForPrompt } from './shorthand.js';
 import { vetCareForPrompt, groupsIn, namedAnimal } from './species-vet.js';
 import { feedingForPrompt, feedFigureChecked, chartFor, chartByKey, chartAmount } from './feeding.js';
@@ -1234,6 +1234,7 @@ export function careSheetText(c, lookup = () => null) {
   if (c.medications.length) {
     L.push(c.prescribed ? `Medications (prescribed by ${c.prescribed.by}: give exactly as below)` : 'Medications');
     c.medications.forEach((m) => L.push(`- ${medLine(m)}`));
+    L.push(...sameMedicine(c.medications.map((m) => m.name)));
     L.push('');
   }
   const g = c.species_group ? rangesFor(c.species_group, region().code) : null;

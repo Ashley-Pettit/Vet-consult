@@ -85,6 +85,33 @@ export function dropUnsaidBrands(text, saidText) {
   return out;
 }
 
+// One-tap medicines for carers (Linda, December 2026). Names only, never a dose: the guidance says a vet decides that for
+// each animal. Add to this list as she names more.
+export const COMMON_MEDS = ['Paracetamol'];
+/** The buttons to offer: the list above, then the person's own from Settings, without repeats. */
+export const quickMeds = (own = '') => {
+  const seen = new Set();
+  return [...COMMON_MEDS, ...String(own || '').split(/\n|;/).map((x) => x.trim().slice(0, 60)).filter(Boolean)].filter((x) => !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 10);
+};
+
+// The same medicine under two names is how an animal gets a double dose. Chemist names sit here, not in the list above.
+const ALSO = [['Panadol', 'paracetamol'], ['Panamax', 'paracetamol'], ['Dymadon', 'paracetamol'], ['acetaminophen', 'paracetamol'], ['Nurofen', 'ibuprofen']];
+const activeIn = (name) => {
+  const has = (w) => new RegExp(`(^|[^a-z])${esc(w)}(?![a-z])`, 'i').test(name);
+  const hit = [...ALSO, ...BRANDS].find(([brand, generic]) => has(brand) || has(generic));
+  return hit ? hit[1] : '';
+};
+/** A warning for each medicine that's on the list under two different names: ["Panadol and Paracetamol are the same..."]. */
+export function sameMedicine(names) {
+  const by = new Map();
+  for (const n of names.map((x) => String(x || '').trim()).filter(Boolean)) {
+    const active = activeIn(n);
+    if (active) by.set(active, [...(by.get(active) || []), n]);
+  }
+  const word = (n) => (n.toLowerCase().match(/[a-z]+/) || [''])[0];
+  return [...by].filter(([, list]) => new Set(list.map(word)).size > 1).map(([active, list]) => `${list.join(' and ')} are the same medicine (${active}). Check it isn’t given twice.`);
+}
+
 /** The block for prompts: the vet's own names first, then the Australian list. */
 export function drugsForPrompt(own = '') {
   const mine = String(own || '').split(/\n|;/).map((x) => x.trim()).filter(Boolean).slice(0, 80);

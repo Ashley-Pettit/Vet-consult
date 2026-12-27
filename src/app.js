@@ -9,7 +9,7 @@ import { readDocument, DocError, MAX_DOCS, DOC_ACCEPT } from './docs.js';
 import { store } from './storage.js';
 import { careLogUrl } from './care-log.js';
 import { localChecks } from './clinical.js';
-import { dropUnsaidBrands } from './drugs.js';
+import { dropUnsaidBrands, quickMeds, sameMedicine } from './drugs.js';
 import { lostNote } from './factcheck.js';
 import { homeDevice, HOME_STEPS } from './homescreen.js';
 import { preparePhoto, isPhoto, MAX_PHOTOS, thumbnailDataUrl } from './photos.js';
@@ -2374,11 +2374,39 @@ function medRow(m = {}, { more = [] } = {}) {
 }
 function medGrid(c, opts) {
   const body = el('tbody', {}, (c.medications.length ? c.medications : [{}]).map((m) => medRow(m, opts)));
+  // The same medicine under two names, said while there's still time to take one off.
+  const twice = el('p', { class: 'med-twice', role: 'status' });
+  const nameBoxes = () => [...body.querySelectorAll('[name="name"]')];
+  const look = () => {
+    twice.textContent = sameMedicine(nameBoxes().map((x) => x.value)).join(' ');
+    twice.hidden = !twice.textContent;
+  };
+  body.addEventListener('input', look);
+  new MutationObserver(look).observe(body, { childList: true });
+  look();
+  // One tap adds a common medicine's name. Never a dose: that's the vet's to give for each animal.
+  const add = (name) => {
+    let box = nameBoxes().find((x) => !x.value.trim());
+    if (!box) {
+      body.append(medRow({}, opts));
+      box = nameBoxes().at(-1);
+    }
+    box.value = name;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.focus();
+    box.setSelectionRange(name.length, name.length); // ready for the strength
+  };
+  const common = el('div', { class: 'eg-common', role: 'group', 'aria-label': 'Common medicines' }, [
+    el('p', { class: 'help', text: 'Common medicines. This adds the name only: write the strength on the bottle, and get the dose for this animal from a vet.' }),
+    el('div', { class: 'eg-chips' }, quickMeds(settings.drugs).map((name) => el('button', { type: 'button', class: 'ck-chip', onclick: () => add(name) }, `+ ${name}`))),
+  ]);
   return [
+    twice,
     el('div', { class: 'eg-wrap' }, [
       el('table', { class: 'edit-grid eg-meds' }, [el('thead', {}, [el('tr', {}, [...MED_COLS.map(([, h]) => el('th', { scope: 'col', text: h })), el('th', { class: 'eg-x' }, [el('span', { class: 'sr-only', text: 'Remove' })])])]), body]),
     ]),
     el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow({}, opts); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
+    common,
   ];
 }
 function rehyGrid(c) {
@@ -5299,6 +5327,8 @@ function medsSection(c) {
   const remote = savedEntry() && savedEntry().remote;
   const parts = [el('h2', { text: 'Medications' })];
   if (c.prescribed && c.medications.length) parts.push(el('p', { class: 'meds-by', text: prescribedLine(c) }));
+  const twice = sameMedicine(c.medications.map((m) => m.name));
+  if (twice.length) parts.push(el('p', { class: 'med-twice', text: twice.join(' ') }));
   parts.push(c.medications.length ? medTable(c.medications) : el('p', { class: 'meds-none', text: `No medications in this plan.${vet ? '' : ' Only give medicines a vet has prescribed for this animal.'}` }));
   const edit = el('button', { type: 'button', class: 'btn small ghost', onclick: () => openTextEdit('medications') }, c.medications.length ? 'Edit medications' : 'Add medications');
   if (vet) parts.push(el('div', { class: 'meds-acts' }, [edit]), prescribeBox(c));
@@ -6034,6 +6064,7 @@ const GO_TO = {
     createNote();
   },
   qty: () => pointAt(openExample([{ name: 'Example medicine 5 mg/mL', qty: '0.3 mL', how: 'INJ SC', how_often: 'x1 a day', how_long: '5', vet: 'Y', clinic: 'Example Vet Clinic' }]).querySelector('.med-table')),
+  twice: () => pointAt(openExample(['Panadol', 'Paracetamol'].map((name) => ({ name, qty: '', how: 'Oral', how_often: 'x2 a day', how_long: '3', vet: 'Y', clinic: '' }))).querySelector('.med-twice')),
   privacy: () => $('privacy-dlg').showModal(),
 };
 function goTo(item) {

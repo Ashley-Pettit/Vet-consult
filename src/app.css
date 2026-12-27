@@ -1980,7 +1980,7 @@ main, dialog, .toast { overflow-wrap: break-word; }
 .med-table .mt-how_often { width: 13%; }
 .med-table .mt-how_long { width: 10%; }
 .med-table .mt-vet { width: 8%; }
-.med-table .mt-missing span { padding: 1px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-weight: 700; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.med-table .mt-missing span { place-self: start; padding: 1px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-weight: 700; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
 /* The editor's version: pick-lists, with a box to write in under the list when "Write" is picked. */
 .eg-meds select, .eg-meds textarea { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 9px 8px; line-height: 1.4; }
@@ -2146,3 +2146,14 @@ td.ck-gap > .ck-quick { margin-top: 6px; }
 .check-said[open] summary::before, .update-older[open] summary::before { transform: rotate(45deg); }
 #check-say { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 #check-say svg { width: 18px; height: 18px; flex: none; }
+
+/* One-tap medicines, and the warning for one that's on the list under two names. */
+.eg-common { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.eg-common .help { margin: 0; }
+.eg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-chip { max-width: 100%; min-height: 40px; padding: 6px 14px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--surface); color: var(--chip-ink, var(--accent)); font: 650 0.9rem/1.2 var(--font); overflow-wrap: anywhere; cursor: pointer; }
+.ck-chip:hover { background: var(--accent-soft); }
+.ck-chip:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.med-twice { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); box-shadow: inset 0 0 0 1.5px var(--warn); color: var(--ink); font-weight: 600; line-height: 1.4; }
+.med-twice[hidden] { display: none; }
+@media print { .med-twice { box-shadow: none; padding: 0; } }

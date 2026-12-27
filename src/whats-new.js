@@ -6,6 +6,14 @@ export const UPDATES = [
   {
     when: '27 December 2026',
     items: [
+      { what: 'Common medicines in one tap', how: 'Tap + Paracetamol to add it, then the strength and the dose from your vet. Add your own under Settings, Standard, Drugs and products you use.', go: 'meds' },
+      { what: 'Same medicine twice', how: 'A plan with, say, Panadol and paracetamol on it now warns you, so nobody gives a double dose.', go: 'twice' },
+    ],
+  },
+  {
+    when: '27 December 2026',
+    version: '2fe38bc',
+    items: [
       { what: 'Quick check before a care plan', how: 'Create care plan now opens a short form, filled in from what you said. Answer what’s left, then the full plan is written.', go: 'check' },
       { what: 'Quantity and route on every medicine', how: 'How much to give each time has its own column, and the route is in plain words, such as “Injection under the skin (subcut)”.', go: 'qty' },
       { what: 'The animal’s name in shared links', how: 'The link ends with its name, so you can tell one plan’s link from another’s.', go: 'share' },

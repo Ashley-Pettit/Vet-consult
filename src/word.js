@@ -5,6 +5,7 @@ import { chartByKey } from './feeding.js';
 import { rangesFor, rangesForAnimal } from './species-ranges.js';
 import { region, planSources } from './region.js';
 import { MED_COLS, routeWords } from './meds-table.js';
+import { sameMedicine } from './drugs.js';
 import { animalWords, withoutName } from './animal-title.js';
 import { watchUrl } from './videos.js';
 
@@ -105,8 +106,10 @@ export function careModel(c, lookup, photos = [], video = null) {
   const blankRows = (n, cols) => Array.from({ length: n }, () => Array(cols).fill(''));
   // The Medications table, the same as on screen; a printed wildlife plan keeps it, with rows to write in, even when empty.
   const meds = c.medications.map((m) => MED_COLS.map(([k]) => (k === 'how' ? routeWords(m.how) : m[k] || '')));
+  const twice = sameMedicine(c.medications.map((m) => m.name)).join(' ');
   const medsBlock = meds.length || wild
     ? [{
+        ...(twice ? { note: twice, noteFirst: true } : {}),
         heading: c.prescribed ? `Medications: prescribed by ${c.prescribed.by}` : 'Medications',
         table: { head: MED_COLS.map(([, h]) => h), rows: meds.length ? meds : blankRows(3, MED_COLS.length), widths: [2050, 1300, 1850, 1200, 950, 800, PAGE_W - 8150], ...(meds.length ? {} : { rowHeight: 520 }), keep: meds.length <= 8 },
       }]
