@@ -48,12 +48,23 @@ export async function unpackPlan(code) {
 // Links point at the address the app is open on (GitHub Pages, the Bunurong Wildlife Care address, or a test server).
 const linkBase = (here) => (here && /github\.io$|(^|\.)bunurongwildlifecare\.au$|localhost|127\.0\.0\.1/.test(here.hostname) ? here.origin + here.pathname.replace(/[^/]*$/, '') : SITE_URL);
 
+// The animal's name goes in the address too, so a carer with several links can tell whose is whose:
+// "koala-care-plan/?Bruce#s=...". The page drops it as it opens the app.
+const nameTag = (sheet) => {
+  const name = String((sheet && sheet.about && sheet.about.name) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return name ? `?${name[0].toUpperCase()}${name.slice(1)}` : '';
+};
+const pageFor = (obj, how) => {
+  const page = sharePage(obj, how);
+  return page ? page + nameTag(obj && obj.sheet) : page;
+};
+
 /** The app's own address, for the Share button at the top: the live site, even when opened from beta. */
 export const appLink = (here = typeof location !== 'undefined' ? location : null) => linkBase(here).replace('/care-beta/', '/care/');
 
 /** A full link to the plan on the website (also from inside Claude, so it opens anywhere). */
 export async function planLink(obj, here = typeof location !== 'undefined' ? location : null) {
-  return `${linkBase(here)}${sharePage(obj)}#p=${await packPlan(obj)}`;
+  return `${linkBase(here)}${pageFor(obj)}#p=${await packPlan(obj)}`;
 }
 
 const api = (proxyUrl) => `${String(proxyUrl).replace(/\/+$/, '')}/share`;
@@ -77,11 +88,11 @@ export async function storePlan(obj, proxyUrl, { edit = false } = {}, fetchImpl 
  * short. Falls back to the long link (the plan packed inside it) when the proxy can't be reached. */
 export async function shortPlanLink(obj, proxyUrl, here = typeof location !== 'undefined' ? location : null, fetchImpl) {
   const j = await storePlan(obj, proxyUrl, {}, fetchImpl);
-  return j ? `${linkBase(here)}${sharePage(obj)}#s=${j.id}` : planLink(obj, here);
+  return j ? `${linkBase(here)}${pageFor(obj)}#s=${j.id}` : planLink(obj, here);
 }
 
 /** The review link for a stored, editable plan: whoever opens it can change that same plan. */
-export const reviewLink = (id, key, sheet = null, here = typeof location !== 'undefined' ? location : null) => `${linkBase(here)}${sharePage({ type: 'care', sheet }, { forReview: true })}#r=${id}.${key}`;
+export const reviewLink = (id, key, sheet = null, here = typeof location !== 'undefined' ? location : null) => `${linkBase(here)}${pageFor({ type: 'care', sheet }, { forReview: true })}#r=${id}.${key}`;
 
 /** Fetch a stored plan: { plan, updated }. Throws an Error with code 'expired' (not found) or 'offline'. */
 export async function fetchSharedPlan(id, proxyUrl, fetchImpl = fetch) {

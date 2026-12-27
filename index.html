@@ -292,6 +292,31 @@
     </div>
   </section>
 
+  <!-- 2b. Quick check, before a care plan is written (src/plan-check.js) -->
+  <section id="view-check" class="view" hidden aria-labelledby="check-title">
+    <div class="note-head">
+      <div class="head-row">
+        <button type="button" class="link back" id="check-back">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>Back to dictation</span>
+        </button>
+      </div>
+      <h1 id="check-title" tabindex="-1">Quick check</h1>
+      <p class="check-count" id="check-count" aria-live="polite" aria-atomic="true"></p>
+    </div>
+    <p id="check-note" class="banner" data-tone="info" hidden></p>
+    <form id="check-form" class="edit-form check-form" novalidate></form>
+    <details class="check-said" id="check-said">
+      <summary>What you said</summary>
+      <p id="check-words"></p>
+    </details>
+    <div class="actions">
+      <p class="check-msg" id="check-msg" role="alert"></p>
+      <button type="button" class="btn ghost" id="check-say"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5v4"/></svg><span id="check-say-label">Say the rest</span></button>
+      <button type="button" class="btn primary" id="check-go">Create care plan</button>
+    </div>
+  </section>
+
   <!-- 4. Care sheet -->
   <section id="view-care" class="view" hidden aria-labelledby="care-title">
     <div class="note-head">

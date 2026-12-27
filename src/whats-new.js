@@ -6,6 +6,15 @@ export const UPDATES = [
   {
     when: '27 December 2026',
     items: [
+      { what: 'Quick check before a care plan', how: 'Create care plan now opens a short form, filled in from what you said. Answer what’s left, then the full plan is written.', go: 'check' },
+      { what: 'Quantity and route on every medicine', how: 'How much to give each time has its own column, and the route is in plain words, such as “Injection under the skin (subcut)”.', go: 'qty' },
+      { what: 'The animal’s name in shared links', how: 'The link ends with its name, so you can tell one plan’s link from another’s.', go: 'share' },
+    ],
+  },
+  {
+    when: '27 December 2026',
+    version: 'df2ca85',
+    items: [
       { what: 'Ready-made examples on the front page', how: 'Finished care plans to open and look through, under Create care plan.', go: 'examples' },
       { what: 'This list of updates', how: 'Tap Go to and you’ll be taken to the change.' },
     ],

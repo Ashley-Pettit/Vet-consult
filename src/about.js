@@ -64,7 +64,7 @@ export const ABOUT_HTML = `
   <h2>Three steps</h2>
   <ol class="steps">
     <li><span class="step-n">1</span><div><h3>Pick and talk</h3><p>Choose what you’re making, tap the big mic and talk. Pause, ramble, correct yourself. It copes.</p></div></li>
-    <li><span class="step-n">2</span><div><h3>Check</h3><p>A short <b>check</b> list shows anything missing or unclear, like a case number or an exact location.</p></div></li>
+    <li><span class="step-n">2</span><div><h3>Check</h3><p>For a care plan, a <b>quick check</b> form opens, filled in from what you said. Answer what’s left, and “not known” is fine. Other documents list anything missing or unclear.</p></div></li>
     <li><span class="step-n">3</span><div><h3>Share or print</h3><p>Send it as a link, Word or PDF, print it for the fridge, or copy it into your records. Tap <b>Edit</b> if you forgot something.</p></div></li>
   </ol>
 </section>

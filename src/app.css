@@ -1708,10 +1708,10 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
    screen size with its toolbar showing, so once the toolbar shrinks on scroll the bar floated with the page showing
    underneath it. The page gets room at the bottom so the last lines can scroll clear of the bar. */
 @media (max-width: 719px) {
-  #view-note > .actions, #view-care > .actions, #view-edit > .actions, #view-doc > .actions {
+  #view-note > .actions, #view-care > .actions, #view-edit > .actions, #view-check > .actions, #view-doc > .actions {
     position: fixed; left: 0; right: 0; bottom: 0; margin: 0;
   }
-  body[data-view="note"], body[data-view="care"], body[data-view="edit"], body[data-view="doc"] {
+  body[data-view="note"], body[data-view="care"], body[data-view="edit"], body[data-view="check"], body[data-view="doc"] {
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -1824,16 +1824,20 @@ details.care-sec.fold .fold-actions { margin: 10px 0; }
 .eg-add { align-self: flex-start; margin-top: 4px; }
 .eg-reset { align-self: flex-start; padding: 6px 0; }
 .edit-form .field { display: flex; flex-direction: column; gap: 6px; }
-/* Phones: each medicine stacks into a little card with its labels, as five columns won't fit. */
-@media (max-width: 719px) {
-  .eg-meds thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .eg-meds tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; }
-  .eg-meds td { display: block; min-width: 0; padding: 0; }
-  .eg-meds td:nth-child(1), .eg-meds td:nth-child(6) { grid-column: 1 / -1; }
-  .eg-meds td:nth-child(1)::before { line-height: 1.7rem; }
-  .eg-meds td::before { content: attr(data-label); display: block; margin: 0 0 3px; font-size: 0.85rem; color: var(--muted); }
-  .eg-meds td.eg-x { position: absolute; top: 2px; right: 4px; width: auto; }
-  .eg-meds td.eg-x::before { content: none; }
+/* Each medicine is a card with its labels, at every width: seven columns and their pick-lists don't fit side by side. */
+.eg-meds, .eg-meds tbody { display: block; }
+.eg-meds thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.eg-meds tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; }
+.edit-grid.eg-meds td { display: block; min-width: 0; padding: 0; }
+.eg-meds td:nth-child(1) { grid-column: 1 / -1; }
+.eg-meds td:nth-child(1)::before { line-height: 1.7rem; }
+.eg-meds td::before { content: attr(data-label); display: block; margin: 0 0 3px; font-size: 0.85rem; color: var(--muted); }
+.eg-meds td.eg-x { position: absolute; top: 2px; right: 4px; width: auto; }
+.eg-meds td.eg-x::before { content: none; }
+@media (min-width: 720px) {
+  .eg-meds tr { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 46px 12px 12px; }
+  .eg-meds td:nth-child(1) { grid-column: span 2; }
+  .eg-meds td:nth-child(1)::before { line-height: inherit; }
 }
 /* The AI voice editor, at the bottom of the editor. */
 .edit-ai { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 22px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -1970,21 +1974,15 @@ main, dialog, .toast { overflow-wrap: break-word; }
 .med-table th, .med-table td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; font-weight: 400; }
 .med-table thead th { background: var(--accent-soft); color: var(--ink); font-size: 0.82rem; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
 .med-table tbody th { font-weight: 700; }
-.med-table .mt-name { width: 25%; }
-.med-table .mt-how { width: 17%; }
-.med-table .mt-how_often { width: 16%; }
-.med-table .mt-how_long { width: 13%; }
-.med-table .mt-vet { width: 9%; }
+.med-table .mt-name { width: 21%; }
+.med-table .mt-qty { width: 14%; font-weight: 700; }
+.med-table .mt-how { width: 20%; }
+.med-table .mt-how_often { width: 13%; }
+.med-table .mt-how_long { width: 10%; }
+.med-table .mt-vet { width: 8%; }
+.med-table .mt-missing span { padding: 1px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-weight: 700; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
 /* The editor's version: pick-lists, with a box to write in under the list when "Write" is picked. */
-.eg-meds { table-layout: fixed; }
-.eg-meds thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; font-size: 0.85rem; }
-.eg-meds th:nth-child(1) { width: 23%; }
-.eg-meds th:nth-child(2) { width: 20%; }
-.eg-meds th:nth-child(3) { width: 16%; }
-.eg-meds th:nth-child(4) { width: 12%; }
-.eg-meds th:nth-child(5) { width: 9.5%; }
-.eg-meds th.eg-x { width: 44px; }
 .eg-meds select, .eg-meds textarea { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 9px 8px; line-height: 1.4; }
 .eg-meds textarea { resize: none; overflow: hidden; }
 .eg-meds textarea[hidden] { display: none; }
@@ -2039,9 +2037,8 @@ ul.sources { list-style: none; padding-left: 0; }
   .med-table tr { display: block; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .med-table tbody th { display: block; width: auto; border: 0; padding: 10px 12px; background: var(--accent-soft); }
   .med-table td { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 10px; width: auto; border: 0; border-top: 1px solid var(--line); padding: 8px 12px; }
-  .med-table td::before { content: attr(data-label); color: var(--muted); font-size: 0.88rem; }
-  .med-table .mt-name, .med-table .mt-how, .med-table .mt-how_often, .med-table .mt-how_long, .med-table .mt-vet { width: auto; }
-  .eg-meds { table-layout: auto; }
+  .med-table td::before { content: attr(data-label); color: var(--muted); font-size: 0.88rem; font-weight: 400; }
+  .med-table .mt-name, .med-table .mt-qty, .med-table .mt-how, .med-table .mt-how_often, .med-table .mt-how_long, .med-table .mt-vet { width: auto; }
   .about-grid { grid-template-columns: 1fr 1fr; }
   .about-species { grid-column: 1 / -1; }
 }
@@ -2107,3 +2104,45 @@ dialog#settings .set-tabs { grid-template-columns: 1.15fr 0.7fr 0.85fr 1.05fr; }
 @keyframes point-at { 0%, 70% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .point-at { animation: none; } }
 @media print { .home-examples { display: none !important; } }
+
+/* Quick check: the form before a care plan is written. What's left to answer is amber with a "!", the rest has a tick. */
+.check-count { margin: 4px 0 0; font-weight: 700; color: var(--warn); }
+.check-count[data-done="true"] { color: var(--chip-ink, var(--accent)); }
+.check-form { gap: 18px; }
+.ck-animal { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; align-items: start; }
+.ck-species { grid-column: 1 / -1; }
+@media (min-width: 720px) { .ck-animal { grid-template-columns: 1.5fr 1.2fr 1fr 1fr 1fr; } .ck-species { grid-column: auto; } }
+.ck-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ck-field > label, .ck-field > .eg-label { display: flex; align-items: center; gap: 6px; font-size: 0.95rem; font-weight: 600; }
+.ck-field input, .ck-field select, .ck-field > textarea { width: 100%; min-width: 0; min-height: 46px; }
+.ck-field > textarea { resize: none; overflow: hidden; }
+.ck-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 800 0.72rem/1 var(--font); }
+.ck-mark::before { content: "✓"; }
+.ck-gap > label .ck-mark, .ck-gap > .eg-label .ck-mark { background: var(--warn); color: var(--bg); }
+.ck-gap > label .ck-mark::before, .ck-gap > .eg-label .ck-mark::before { content: "!"; }
+.ck-field:not(.ck-gap) .ck-todo { display: none; }
+.ck-gap > input, .ck-gap > select, .ck-gap > textarea { border-color: var(--warn); background: var(--warn-soft); }
+.ck-quick { display: none; align-self: flex-start; min-height: 40px; padding: 6px 14px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--surface); color: var(--chip-ink, var(--accent)); font: 650 0.88rem/1.2 var(--font); cursor: pointer; }
+.ck-quick:hover { background: var(--accent-soft); }
+.ck-quick:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ck-gap > .ck-quick { display: inline-flex; align-items: center; }
+td.ck-gap > .ck-quick { margin-top: 6px; }
+.ck-meds { gap: 8px; }
+.check-form[data-none="true"] .ck-grid, .check-form[data-none="true"] .ck-none, .check-form:not([data-rows="0"]) .ck-none, .check-form:not([data-none="true"]) .ck-nomeds { display: none; }
+.ck-grid { display: flex; flex-direction: column; gap: 6px; }
+.ck-nomeds { margin: 0; }
+.check-said { border-top: 1px solid var(--line); }
+.check-said summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.check-said p { margin: 0 0 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.check-msg { grid-column: 1 / -1; flex-basis: 100%; margin: 0; font-weight: 600; font-size: 0.92rem; line-height: 1.35; color: var(--err); }
+.check-msg:empty { display: none; }
+#view-check > .actions { flex-wrap: wrap; }
+@media (max-width: 719px) {
+  #view-check > .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #view-check > .actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: normal; line-height: 1.15; }
+}
+/* A turning arrow for the fold-away parts whose own marker is lost to their layout. */
+.check-said summary::before, .update-older summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 10px 0 3px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+.check-said[open] summary::before, .update-older[open] summary::before { transform: rotate(45deg); }
+#check-say { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+#check-say svg { width: 18px; height: 18px; flex: none; }

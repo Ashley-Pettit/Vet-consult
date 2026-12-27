@@ -136,7 +136,7 @@ To check a new setup, submit a clearly labelled fictional observation and confir
 
 Asked for in her emails of 26 December. She reviews the wording, so check with Ash before undoing any of these.
 
-- **Medications table (`src/meds-table.js`):** the same six columns in the editor, on the plan and on printouts: Medication (mg, g etc), How, How often, How many days, Vet (Y/N), Vet clinic. How, How often and How many days are pick-lists ending in "Write". What's typed shows exactly as typed: no tips, no "as dispensed by the clinic".
+- **Medications table (`src/meds-table.js`):** the same seven columns in the editor, on the plan and on printouts: Medication (mg, g etc), Quantity each time, Route (how it's given), How often, How many days, Vet (Y/N), Vet clinic. The route is picked and kept in its short form ("INJ SC") and shown to carers in words (`routeWords`: "Injection under the skin (subcut)"). An amount written after the name ("Panadol 1 mL") moves to Quantity word for word (`ownQty`), on older plans too. Route, How often and How many days are pick-lists ending in "Write". What's typed shows exactly as typed: no tips, no "as dispensed by the clinic".
   - The vet clinic is per medicine. An older plan's single clinic moves to the medicine it names, or to every medicine not marked N. Older tips move to Other care, so nothing typed is lost.
   - Entries that mean exactly the same as a choice become it ("by mouth" is Oral, "x 1 pd" is x1 a day). Anything else is left alone. "a day" is in the choices so x1 can't be read as one dose only.
   - The AI: `MED_TABLE_RULES` in `src/note.js`, plus `asSaid`, which strips added wording from AI replies whatever the prompt says. The care plan examples in `src/template-examples.js` were corrected by hand, as they were teaching the AI that wording: don't regenerate over them.
@@ -153,6 +153,26 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
 - **In:** Import Excel (her workbook; codes are recalculated, so the broken link to her old lookup file doesn't matter), Add animal, or **Add to Department records** on a wildlife care plan or an intake record. Values read from the words are listed in the editor for checking; postcodes come from a 4-digit number or a short list of Bass Coast and South Gippsland places.
 - **Out:** Excel (her layout, live VLOOKUP code columns with cached results, dropdowns, a To finish tab and the lookup tables inside), Paper form (her Word form filled in, for the shown records), Copy rows (tab-separated A to T for pasting into her sheet).
 - **Version:** Settings → Admin shows the commit the build came from (`__BUILD__`, set in `scripts/build.mjs`).
+
+## The quick check before a care plan, 27 December 2026
+
+- **Flow (Ash's):** talk or type, Create care plan, a short form filled in by a fast AI call (Haiku, `QUICK_MODEL`), then the
+  full plan. `createCarePlan` -> `fillCheck` -> `openCheck` -> `createChecked` -> `writePlan` in app.js; the rules, prompt
+  and wording are in `src/plan-check.js`.
+- **Nothing is written until every box has an answer:** species, age, sex, name, weight, condition, medicines (name,
+  quantity, route, how often, how many days) and care needs. "Not known", "No name yet", "Not weighed", "No medications" and
+  "Usual care for this animal" are answers. Species and condition have to be filled in; with a photo attached, the species
+  can be "Work it out from the photo".
+- **What's confirmed is put into the plan by the app** (`withChecked`): the title details and the medicines, word for word.
+  Not known is left blank there, and a blank quantity or route shows as "Not recorded".
+- **Say the rest** adds to the dictation and fills the form again; anything already checked stays. If the fast call fails,
+  the form opens blank with their words showing. The same words again reopen the form with no call. It's kept over a refresh.
+- **Not covered:** a care plan made from finished SOAP notes, MOP plans and other documents. Try again (thumbs down) reuses the
+  confirmed answers.
+- The two care plan examples have their forms written in `EXAMPLE_FORMS`, so opening one makes no AI call.
+- The browser tests that make a care plan (`tests/e2e`) were written before this step and need to go through the form.
+- **Links:** `?Bruce` after the page name is only for people to read (`nameTag` in `src/sharelink.js`). The preview card can't
+  show it: that needs a page made by a server for each link.
 
 ## Front page examples and Settings > Updates, 27 December 2026
 

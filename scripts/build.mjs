@@ -55,7 +55,8 @@ writeFileSync(out + '.nojekyll', '');
 // A small page for each kind of shared link, with its own preview card, which then opens the app (src/share-cards.js).
 const site = `https://companion.bunurongwildlifecare.au/${process.env.CHANNEL === 'beta' ? 'care-beta' : 'care'}/`;
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-const open = "location.replace('../' + location.search + location.hash);";
+// The animal's name after the ? is only for the person reading the link, so it isn't passed on.
+const open = "location.replace('../' + location.hash);";
 const openHash = createHash('sha256').update(open).digest('base64');
 for (const { page, title, words, picture } of SHARE_CARDS) {
   const image = `${site}share/${picture}.jpg?v=1`;

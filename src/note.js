@@ -23,8 +23,9 @@ export const NOT_RECORDED = 'Not recorded';
 export { vetYN } from './meds-table.js';
 
 // How the AI fills in the Medications table: the person's own words, sorted into its columns, and nothing else.
-const MED_TABLE_RULES = `Each medicine is one row of a table that repeats what was said. Never add to it, explain it or reword it (no "as dispensed by the clinic", no "for pain relief", no tips), and leave a field "" when that detail wasn't said. One row per medicine: one named twice, say by its brand and by its generic name, is still one row.
-  - "name": the medicine with its strength or amount, as said (for example "Previcox 57 mg", "Panadol 1 mL").
+export const MED_TABLE_RULES = `Each medicine is one row of a table that repeats what was said. Never add to it, explain it or reword it (no "as dispensed by the clinic", no "for pain relief", no tips), and leave a field "" when that detail wasn't said. One row per medicine: one named twice, say by its brand and by its generic name, is still one row.
+  - "name": the medicine with its strength, as said (for example "Previcox 57 mg", "Metacam 1.5 mg/mL").
+  - "qty": how much is given each time, as said (for example "1 mL", "half a tablet", "3 drops", "0.1 mg/kg"). Millilitres, drops and tablets go here, never in "name". Never work it out from a weight or a strength.
   - "how": the route, as exactly one of ${MED_CHOICES.how.map((x) => `"${x}"`).join(', ')} however it was said (by mouth, PO, sub-cut, into the muscle); any other route as said (for example "Eye drops").
   - "how_often": ${MED_CHOICES.how_often.map((x) => `"${x}"`).join(', ')} where that is what was said in any form (once a day, SID, 1 pd, BID); anything else as said (for example "Every second day").
   - "how_long": the number of days on its own (for example "5"); if it wasn't given in days, as said.`;
@@ -227,7 +228,7 @@ export function normaliseMedsDraft(raw) {
  * the script lines for the pharmacy, the same medicines for the plan's Medications table, and anything missing.
  * Nothing is ever made up: a missing strength, dose or quantity stays empty and becomes a check.
  */
-const RX_SHAPE = `{"items":[{"medicine":"","quantity":"","directions":"","schedule":"S4","repeats":0}],"meds":[{"name":"","how":"","how_often":"","how_long":""}],"check":[]}`;
+const RX_SHAPE = `{"items":[{"medicine":"","quantity":"","directions":"","schedule":"S4","repeats":0}],"meds":[{"name":"","qty":"","how":"","how_often":"","how_long":""}],"check":[]}`;
 export function buildRxPrompt(text, sheet = {}, { drugs = '' } = {}) {
   const about = [animalWords(sheet), sheet.species, sheet.summary].filter(Boolean).join('. ');
   return `A wildlife vet in Australia (working with ${region().org}) has written the medicines they are prescribing for one animal, below. Turn them into a prescription and the matching part of the carer's care plan.
@@ -385,7 +386,7 @@ ${list}
 /** Ask Claude for plain-English home-care instructions for a foster carer or adopter. */
 const CARE_SHAPE = `{"animal":"","case_number":"","species":"","kind":"domestic|wildlife","history":"","summary":"","photo_findings":[],
 "about":{"species":"","age":"","sex":"","name":"","weight":""},
-"medications":[{"name":"","how":"","how_often":"","how_long":"","vet":"Y|N|","clinic":""}],
+"medications":[{"name":"","qty":"","how":"","how_often":"","how_long":"","vet":"Y|N|","clinic":""}],
 "plan":[{"when":"","tasks":[]}],
 "housing":[],"feeding":[],"activity":[],"care":[],
 "daily_checks":[],"log_days":7,
@@ -1121,19 +1122,19 @@ const partOf = (c, key) => key.split('.').reduce((o, k) => (o ? o[k] : undefined
 const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 
 // Medicines as text: the name on its own line, then a labelled line for each detail.
-const MED_LABELS = [['how', 'How'], ['how_often', 'How often'], ['how_long', 'How many days'], ['vet', 'Vet'], ['clinic', 'Vet clinic']];
+const MED_LABELS = [['qty', 'Quantity'], ['how', 'Route'], ['how_often', 'How often'], ['how_long', 'How many days'], ['vet', 'Vet'], ['clinic', 'Vet clinic']];
 const medsToText = (meds) => (meds || []).map((m) => [`${m.name}:`, ...MED_LABELS.filter(([k]) => m[k]).map(([k, label]) => `${label}: ${k === 'vet' ? (m.vet === 'Y' ? 'Yes' : 'No') : m[k]}`)].join('\n')).join('\n');
 function textToMeds(text) {
   const out = [];
-  const blank = (name) => ({ name, how: '', how_often: '', how_long: '', vet: '', clinic: '' });
+  const blank = (name) => ({ name, qty: '', how: '', how_often: '', how_long: '', vet: '', clinic: '' });
   for (const l of lines(text)) {
-    const m = l.match(/^(how often|how many days|how|vet clinic|vet)\s*:\s*(.*)$/i);
+    const m = l.match(/^(quantity|route|how often|how many days|how|vet clinic|vet)\s*:\s*(.*)$/i);
     if (!m) {
       out.push(blank(l.replace(/:\s*$/, '').trim())); // any other line starts the next medicine
       continue;
     }
     if (!out.length) out.push(blank(''));
-    const key = MED_LABELS.find(([, label]) => label.toLowerCase() === m[1].toLowerCase())[0];
+    const key = /^how$/i.test(m[1]) ? 'how' : MED_LABELS.find(([, label]) => label.toLowerCase() === m[1].toLowerCase())[0];
     const cur = out[out.length - 1];
     cur[key] = cur[key] ? `${cur[key]} ${m[2]}` : m[2];
   }

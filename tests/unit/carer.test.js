@@ -309,7 +309,8 @@ test('bird flu sources: each state has its own, and the built-in examples leave 
 });
 
 test('medicine names from the AI: its extra names and reasons come off, what the person said stays', () => {
-  const name = (n, said) => asSaid({ name: n, how: 'Oral', how_often: 'x1 a day', how_long: '3', vet: 'Y', clinic: '' }, said).name;
+  // An amount after the name now has its own column, so the two are read together here.
+  const name = (n, said) => { const m = asSaid({ name: n, how: 'Oral', how_often: 'x1 a day', how_long: '3', vet: 'Y', clinic: '' }, said); return [m.name, m.qty].filter(Boolean).join(' '); };
   const bruce = 'Panadol 1 mL oral twice a day for 3 days from Inverloch Vet Clinic. Previcox oral x 1 pd x 5 days from TVS Warragul.';
   // A live reply on 27 December 2026 wrote the first one for "Panadol 1 mL".
   assert.equal(name('Panadol (paracetamol) 1 mL', bruce), 'Panadol 1 mL');

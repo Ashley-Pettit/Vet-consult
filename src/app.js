@@ -3,6 +3,7 @@ import { Dictation, speechErrorMessage } from './speech.js';
 import { resolveProvider, friendly, AiError, onUsage } from './ai.js';
 import { withBaked, loadBaked } from './baked.js';
 import { UPDATES, HOME_EXAMPLES } from './whats-new.js';
+import { NOT_KNOWN, FROM_PHOTO, USUAL_CARE, NO_NAME, NOT_WEIGHED, EXAMPLE_FORMS, buildCheckPrompt, checkGaps, checkedWords, cleanCheck, withChecked } from './plan-check.js';
 import { withTemplate, withLiveRules, loadTemplates } from './templates.js';
 import { readDocument, DocError, MAX_DOCS, DOC_ACCEPT } from './docs.js';
 import { store } from './storage.js';
@@ -108,7 +109,7 @@ import {
 import { chartByKey } from './feeding.js';
 import { appLink, shortPlanLink, unpackPlan, linkCode, linkId, shortLink, fetchSharedPlan, storePlan, reviewLink, updateSharedPlan, cageLink, cageShareLink, cageHash } from './sharelink.js';
 import { vetLabel, drName, medsKey, changedParts } from './plan-changes.js';
-import { MED_COLS, MED_CHOICES, asSaid, medWords } from './meds-table.js';
+import { MED_COLS, MED_CHOICES, CHOICE_LABELS, asSaid, medWords, routeWords } from './meds-table.js';
 import { ABOUT_FIELDS, SEXES, aboutFor, aboutMissing, animalWords, titleFrom, cleanAbout, withAbout, withoutName } from './animal-title.js';
 import { stampNew, stampEdited, stampShared, stampRows, stampText, dateTime, cleanStamps, keepStamps, unbroken, madeLabel, fromSomeoneElse } from './stamps.js';
 import { account, admin, accountError } from './account.js';
@@ -132,7 +133,7 @@ const els = {
   settings: $('settings'), openSettings: $('open-settings'), clinician: $('clinician'), model: $('model'),
   apiKey: $('api-key'), rememberKey: $('remember-key'), keyField: $('key-field'), conn: $('conn-status'),
   toast: $('toast'), toastText: $('toast-text'), toastAction: $('toast-action'),
-  views: { record: $('view-record'), working: $('view-working'), note: $('view-note'), care: $('view-care'), doc: $('view-doc'), polish: $('view-polish'), about: $('view-about'), library: $('view-library'), edit: $('view-edit') },
+  views: { record: $('view-record'), working: $('view-working'), note: $('view-note'), care: $('view-care'), doc: $('view-doc'), polish: $('view-polish'), about: $('view-about'), library: $('view-library'), edit: $('view-edit'), check: $('view-check') },
 };
 
 const inClaude = Boolean(globalThis.claude);
@@ -202,7 +203,7 @@ function showStamps(id, stamps) {
 }
 
 // The phone's Back button: each screen is a step (src/trail.js). Inside Claude the page isn't ours to move back.
-const SCREEN_TITLES = { library: 'Plans', about: 'How it works', note: 'SOAP notes', polish: 'Rapid polish', edit: 'Edit plan', working: 'Writing' };
+const SCREEN_TITLES = { library: 'Plans', about: 'How it works', note: 'SOAP notes', polish: 'Rapid polish', edit: 'Edit plan', check: 'Quick check', working: 'Writing' };
 const appTitle = document.title;
 const trail = createTrail({
   on: !inClaude,
@@ -248,6 +249,7 @@ async function reopenScreen({ view, made, saved, ready, tab }, left) {
 let afterView = null; // a message for once the next screen is up, as changing screen clears them
 function showView(name) {
   if (!['care', 'edit', 'working'].includes(name)) keepTyped();
+  if (document.body.dataset.view === 'check' && checkForm) checkForm.answers = readCheck(); // as they left it
   trail.leaving(document.body.dataset.view);
   for (const [k, v] of Object.entries(els.views)) v.hidden = k !== name;
   keepOpen(name);
@@ -1062,6 +1064,10 @@ function waitForIdle(ms = 2500) {
 /** Show the working screen and run one Claude call, with Stop and an elapsed timer. */
 // While Claude writes: a line about what it's doing, then checked facts about the animal named.
 function startWorkingFeed(title) {
+  if (/^Checking/.test(title)) {
+    $('working-fact').hidden = true; // over in a few seconds: no time to read one
+    return () => {};
+  }
   const text = els.transcript.value;
   let facts = factsFor(text);
   if (!facts.length) facts = SPECIES_CARE.map((w) => ({ text: `${w.warning} ${w.why}`, source: w.source_title }));
@@ -1093,7 +1099,7 @@ function startWorkingFeed(title) {
 
 async function runWorking(title, sub, job, usual = 'Usually 10 to 40 seconds') {
   // With photos attached, say so first: looking at the photos is the slow part.
-  const looking = sendPhotos().length && !/^Hmm/.test(title);
+  const looking = sendPhotos().length && !/^(Hmm|Checking)/.test(title);
   els.workingTitle.textContent = looking ? 'Analysing the image' : title;
   els.workingSub.textContent = looking ? 'Checking species, age and any injuries.' : sub;
   const swap = looking ? setTimeout(() => { els.workingTitle.textContent = title; els.workingSub.textContent = sub; }, 7000) : null;
@@ -1884,6 +1890,7 @@ more.addEventListener('close', async () => {
   answerMode = false;
   if (more.returnValue !== 'go' || !extra) return;
   more.returnValue = '';
+  if (amendTarget && amendTarget.type === 'check') return checkSaid(extra, qs);
   if (answering && amendTarget && amendTarget.type === 'notes') return fixNotes([...(qs || []), ...nice.map((g) => `(optional, if given) ${g}`)], typed);
   if (answering && qs && amendTarget) return amend(amendTarget, `Answers to the review questions. Put each answer where it belongs and remove that question from "check"; leave any question that wasn't answered.\n${numbered(qs)}\nAnswers: ${typed}`);
   // A change can also answer some of the questions on show ("1. adult"), so they go along for reference.
@@ -2314,10 +2321,10 @@ $('care-reset').addEventListener('click', () => {
 // A pick-list with "Write" at the end, which opens a box to type anything that isn't on the list. What someone typed
 // stays in the box if they pick something else, and only what's showing is saved.
 const WRITE = 'write';
-function pickOrWrite(name, value, label, max) {
-  const choices = MED_CHOICES[name];
+function pickOrWrite(name, value, label, max, more = []) {
+  const choices = [...MED_CHOICES[name], ...more];
   const known = !value || choices.includes(value);
-  const pick = el('select', { 'aria-label': label }, [['', '-'], ...choices.map((c) => [c, c]), [WRITE, 'Write']].map(([v, t]) => el('option', { value: v, text: t })));
+  const pick = el('select', { 'aria-label': label }, [['', '-'], ...choices.map((c) => [c, CHOICE_LABELS[c] || c]), [WRITE, 'Write']].map(([v, t]) => el('option', { value: v, text: t })));
   pick.value = known ? value || '' : WRITE;
   // Long entries wrap, so the whole of it can be read.
   const box = el('textarea', { rows: '1', maxlength: String(max), 'aria-label': `${label}: write it`, placeholder: 'Write it here', hidden: known ? '' : null });
@@ -2345,27 +2352,33 @@ const REHY_COLS = [['total_ml', 'Total'], ['every_4h_ml', 'Every 4 hours'], ['ev
 const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const gridInput = (name, value, label, extra = {}) => el('input', { type: 'text', name, value: value == null ? '' : String(value), 'aria-label': label, autocomplete: 'off', ...extra });
 
-function medRow(m = {}) {
+// A one-tap answer under a box that's still empty, such as "Not known". It shows only while the box needs an answer.
+const quickAnswer = (box, words) => el('button', { type: 'button', class: 'ck-quick', onclick: () => {
+  box.value = words;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  box.focus({ preventScroll: true });
+} }, words);
+function medRow(m = {}, { more = [] } = {}) {
   const del = el('button', { type: 'button', class: 'eg-del', 'aria-label': `Remove ${m.name || 'this medicine'}`, title: 'Remove', onclick: (e) => e.currentTarget.closest('tr').remove() });
   del.innerHTML = X_ICON;
   // Names and clinics wrap too, rather than running out of sight in a one-line box.
   const words = (k, label) => {
-    const box = el('textarea', { name: k, rows: '1', maxlength: '120', 'aria-label': label, autocomplete: 'off' });
+    const box = el('textarea', { name: k, rows: '1', maxlength: k === 'qty' ? '80' : '120', 'aria-label': label, autocomplete: 'off', placeholder: k === 'qty' ? 'e.g. 0.4 mL or 1 tablet' : null });
     box.value = m[k] || '';
     box.addEventListener('input', () => growBox(box));
     requestAnimationFrame(() => growBox(box));
-    return [box];
+    return k === 'qty' && more.length ? [box, quickAnswer(box, more[0])] : [box];
   };
-  const cell = (k, label) => (k === 'vet' ? [vetSelect(m.vet, `${m.name || 'Medicine'}: prescribed by a vet, Y or N`)] : MED_CHOICES[k] ? pickOrWrite(k, m[k], label, k === 'how_long' ? 120 : 160) : words(k, label));
+  const cell = (k, label) => (k === 'vet' ? [vetSelect(m.vet, `${m.name || 'Medicine'}: prescribed by a vet, Y or N`)] : MED_CHOICES[k] ? pickOrWrite(k, m[k], label, k === 'how_long' ? 120 : 160, more) : words(k, label));
   return el('tr', {}, [...MED_COLS.map(([k, label]) => el('td', { 'data-label': label, class: `eg-${k}` }, cell(k, label))), el('td', { class: 'eg-x' }, [del])]);
 }
-function medGrid(c) {
-  const body = el('tbody', {}, (c.medications.length ? c.medications : [{}]).map(medRow));
+function medGrid(c, opts) {
+  const body = el('tbody', {}, (c.medications.length ? c.medications : [{}]).map((m) => medRow(m, opts)));
   return [
     el('div', { class: 'eg-wrap' }, [
       el('table', { class: 'edit-grid eg-meds' }, [el('thead', {}, [el('tr', {}, [...MED_COLS.map(([, h]) => el('th', { scope: 'col', text: h })), el('th', { class: 'eg-x' }, [el('span', { class: 'sr-only', text: 'Remove' })])])]), body]),
     ]),
-    el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow(); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
+    el('button', { type: 'button', class: 'btn small ghost eg-add', onclick: () => { const tr = medRow({}, opts); body.append(tr); tr.querySelector('[name="name"]').focus(); } }, '+ Add a medicine'),
   ];
 }
 function rehyGrid(c) {
@@ -3102,20 +3115,242 @@ async function openCare() {
 }
 
 /** Carer plan mode: spoken comments go straight to a plan, no vet note in between. */
+// A care plan starts with the quick check: the words fill a short form, and the plan is written once it's all answered.
+let checkForm = null; // { text, answers, note }: the words it was filled from, and the form as it stands
 async function createCarePlan(text) {
-  if (!(await ensureProvider())) {
-    if (text === EXAMPLE_CARER_DICTATION.trim()) return showCare(newlyMade(normaliseCareSheet(EXAMPLE_CARER_PLAN, SOURCE_IDS())), 'record', 'This is the example care plan.');
-    if (text === EXAMPLE_FOSTER_DICTATION.trim()) return showCare(newlyMade(normaliseCareSheet(EXAMPLE_FOSTER_PLAN, SOURCE_IDS())), 'record', 'This is the example care plan.');
-    banner(NO_CLAUDE, 'info');
-    return;
+  // The same words again: the form as they left it, with no second call.
+  if (checkForm && checkForm.text === text) return openCheck();
+  const example = text === EXAMPLE_CARER_DICTATION.trim() ? EXAMPLE_FORMS.joey : text === EXAMPLE_VET_PLAN_DICTATION.trim() ? EXAMPLE_FORMS.wombat : null;
+  if (example) {
+    checkForm = { text, answers: cleanCheck(example), note: 'This is an example. Answer what’s left to see how it works.' };
+    return openCheck();
+  }
+  if (!(await ensureProvider())) return writePlan(text); // says why it can't
+  banner('');
+  // Words added on to the last ones are for the same animal, so what's been checked stays. New words start again.
+  await fillCheck(text, checkForm && text.startsWith(checkForm.text) ? checkForm.answers : null);
+}
+/** Fills the form from the words with a fast AI call. If that fails, the form still opens, so nobody is stuck. */
+async function fillCheck(text, before = null, newest = '') {
+  let answers = before || cleanCheck({});
+  let note = '';
+  try {
+    const prompt = buildCheckPrompt(newest ? `${text}\n\n(${newest})` : text, { fromVet: settings.role === 'vet', drugs: settings.drugs, form: before });
+    const reply = await runWorking('Checking what you said', 'So nothing is missed before the plan is written.', (signal) =>
+      withModel(QUICK_MODEL, async () => {
+        await ensureProvider();
+        return askJson(prompt, signal);
+      }), 'Usually a few seconds');
+    const raw = extractJson(reply);
+    answers = cleanCheck({ ...raw, medications: (Array.isArray(raw.medications) ? raw.medications : []).map((m) => asSaid(m, text)) });
+    // Anything already checked stays, even if the reply left it out.
+    if (before) {
+      for (const k of ['species', 'age', 'sex', 'name', 'weight', 'condition', 'care']) answers[k] ||= before[k];
+      if (!answers.meds.length && !answers.noMeds) Object.assign(answers, { meds: before.meds, noMeds: before.noMeds });
+    }
+  } catch (e) {
+    if (e && e.code === 'cancelled') throw e;
+    note = 'Couldn’t fill this in for you just now, so please fill in the boxes. Your words are at the bottom.';
+  }
+  checkForm = { text, answers, note };
+  openCheck();
+}
+/** The full plan, from the words and the checked form. */
+async function writePlan(text, answers = null) {
+  const ready = await ensureProvider();
+  if (!ready || provider.examplesOnly) {
+    const example = text === EXAMPLE_CARER_DICTATION.trim() ? EXAMPLE_CARER_PLAN : text === EXAMPLE_FOSTER_DICTATION.trim() ? EXAMPLE_FOSTER_PLAN : null;
+    if (example) {
+      const sheet = newlyMade(normaliseCareSheet(example, SOURCE_IDS()));
+      return showCare(answers ? normaliseCareSheet(withChecked(sheet, answers), null) : sheet, 'record', 'This is the example care plan.');
+    }
+    if (!ready) {
+      showView('record');
+      return banner(NO_CLAUDE, 'info');
+    }
   }
   banner('');
+  const fromVet = settings.role === 'vet';
+  const words = answers ? `${text.slice(0, 26000)}\n\n${checkedWords(answers, { fromVet })}` : text;
   const reply = await runWorking('Writing the care plan', 'A plan the carer can follow on their own.', (signal) =>
-    askJson(buildCarerPlanPrompt(text, sourcesFor(text), { fromVet: settings.role === 'vet', drugs: settings.drugs, photoCount: sendPhotos().length }), signal, { images: sendPhotos() }),
+    askJson(buildCarerPlanPrompt(words, sourcesFor(words), { fromVet, drugs: settings.drugs, photoCount: sendPhotos().length }), signal, { images: sendPhotos() }),
   );
   notes = [];
-  showCare(newPlan(reply, text), 'record');
+  const sheet = newPlan(reply, words);
+  showCare(answers ? normaliseCareSheet(withChecked(sheet, answers), null) : sheet, 'record');
+  if (madeFrom.carer) madeFrom.carer.checked = answers;
 }
+
+const checkBox = (key) => $(`check-${key}`);
+/** The form, from the answers so far. */
+function openCheck() {
+  const a = checkForm.answers;
+  const field = (key, label, box, quick) => {
+    box.id = `check-${key}`;
+    box.value = a[key] || '';
+    if (box.tagName === 'TEXTAREA') {
+      box.addEventListener('input', () => growBox(box));
+      requestAnimationFrame(() => growBox(box));
+    }
+    return el('div', { class: `ck-field ck-${key}`, 'data-ask': key }, [
+      el('label', { for: box.id }, [el('span', { class: 'ck-mark', 'aria-hidden': 'true' }), label, el('span', { class: 'sr-only ck-todo', text: ', to answer' })]),
+      box,
+      quick ? quickAnswer(box, quick) : null,
+    ].filter(Boolean));
+  };
+  const input = (key) => {
+    const [, , eg, max] = ABOUT_FIELDS.find(([k]) => k === key);
+    return el('input', { type: 'text', maxlength: String(max), autocomplete: 'off', placeholder: eg });
+  };
+  const area = (max, eg) => el('textarea', { rows: '2', maxlength: String(max), placeholder: eg });
+  const sex = el('select', {}, [['', '-'], ['Male', 'Male'], ['Female', 'Female'], ['Unknown', NOT_KNOWN]].map(([v, t]) => el('option', { value: v, text: t })));
+  const none = el('button', { type: 'button', class: 'ck-quick ck-none', onclick: () => setNoMeds(true) }, 'No medications');
+  $('check-form').replaceChildren(
+    el('div', { class: 'ck-animal' }, [
+      field('species', 'Species', input('species'), sendPhotos().length ? FROM_PHOTO : ''),
+      field('age', 'Age', input('age'), NOT_KNOWN),
+      field('sex', 'Sex', sex),
+      field('name', 'Name', input('name'), NO_NAME),
+      field('weight', 'Weight', input('weight'), NOT_WEIGHED),
+    ]),
+    field('condition', 'Condition', area(300, 'What’s wrong, or why it’s in care. Healthy is fine too.')),
+    el('div', { class: 'ck-field ck-meds', 'data-ask': 'meds', role: 'group', 'aria-labelledby': 'check-meds-label' }, [
+      el('p', { class: 'eg-label', id: 'check-meds-label' }, [el('span', { class: 'ck-mark', 'aria-hidden': 'true' }), 'Medications', el('span', { class: 'sr-only ck-todo', text: ', to answer' })]),
+      el('div', { class: 'ck-grid' }, medGrid({ medications: a.meds }, { more: [NOT_KNOWN] })),
+      none,
+      el('p', { class: 'ck-nomeds' }, [el('span', { text: 'No medications to give.' }), ' ', el('button', { type: 'button', class: 'link', onclick: () => setNoMeds(false) }, 'Add one')]),
+    ]),
+    field('care', 'Care needs', area(600, 'Housing, warmth, food, handling and checks.'), USUAL_CARE),
+  );
+  $('check-form').dataset.none = String(a.noMeds);
+  $('check-words').textContent = checkForm.text;
+  $('check-said').open = Boolean(checkForm.note) && !isExampleText();
+  $('check-note').textContent = checkForm.note;
+  $('check-note').hidden = !checkForm.note;
+  $('check-msg').textContent = '';
+  drawGaps();
+  showView('check');
+  $('check-title').focus({ preventScroll: true });
+}
+const checkRows = () => [...$('check-form').querySelectorAll('.eg-meds tbody tr')].map((tr) => ({ tr, m: Object.fromEntries(MED_COLS.map(([k]) => [k, tr.querySelector(`[name="${k}"]`).value.replace(/\s+/g, ' ').trim()])) })).filter(({ m }) => MED_COLS.some(([k]) => k !== 'vet' && m[k]));
+function readCheck() {
+  const about = Object.fromEntries(['species', 'age', 'sex', 'name', 'weight', 'condition', 'care'].map((k) => [k, checkBox(k).value]));
+  const noMeds = $('check-form').dataset.none === 'true';
+  return cleanCheck({ ...about, noMeds, meds: noMeds ? [] : checkRows().map(({ m }) => m) });
+}
+function setNoMeds(on) {
+  $('check-form').dataset.none = String(on);
+  if (!on) {
+    const body = $('check-form').querySelector('.eg-meds tbody');
+    if (!body.rows.length) body.append(medRow({}, { more: [NOT_KNOWN] }));
+    body.querySelector('[name="name"]').focus();
+  } else $('check-form').querySelector('.ck-nomeds .link').focus({ preventScroll: true });
+  drawGaps();
+  keepOpenSoon();
+}
+/** Marks what still needs an answer, and says how many. Returns the boxes, in order. */
+function drawGaps() {
+  const form = $('check-form');
+  const rows = checkRows();
+  const gaps = checkGaps(readCheck());
+  form.querySelectorAll('.ck-gap').forEach((x) => x.classList.remove('ck-gap'));
+  const boxes = gaps.map(({ key, row }) => {
+    const cell = row === undefined ? form.querySelector(`[data-ask="${key}"]`) : rows[row].tr.querySelector(`.eg-${key}`);
+    cell.classList.add('ck-gap');
+    if (row !== undefined) form.querySelector('.ck-meds').classList.add('ck-gap');
+    return cell;
+  });
+  // A medicine's card stays put with nothing in it, so there's always one to fill in.
+  form.dataset.rows = String(rows.length);
+  const n = gaps.length;
+  $('check-count').textContent = n ? `${n} left to answer` : 'All answered. Check it’s right, then create the plan.';
+  $('check-count').dataset.done = String(!n);
+  $('check-say-label').textContent = n ? 'Say the rest' : 'Say more';
+  return { gaps, boxes };
+}
+$('check-form').addEventListener('submit', (e) => e.preventDefault());
+for (const ev of ['input', 'change']) $('check-form').addEventListener(ev, () => {
+  $('check-msg').textContent = '';
+  drawGaps();
+  keepOpenSoon();
+});
+// "Panadol 1 mL" typed as the medicine: the 1 mL goes to its own box.
+$('check-form').addEventListener('focusout', (e) => {
+  const tr = e.target.name === 'name' && e.target.closest('tr');
+  if (!tr) return;
+  const qty = tr.querySelector('[name="qty"]');
+  const m = asSaid({ name: e.target.value, qty: qty.value }, e.target.value);
+  if (qty.value.trim() || !m.qty) return;
+  e.target.value = m.name;
+  qty.value = m.qty;
+  drawGaps();
+});
+// A medicine added or taken off.
+$('check-form').addEventListener('click', (e) => e.target.closest('.eg-del, .eg-add') && setTimeout(() => {
+  const body = $('check-form').querySelector('.eg-meds tbody');
+  if (!body.rows.length) body.append(medRow({}, { more: [NOT_KNOWN] }));
+  drawGaps();
+  keepOpenSoon();
+}, 0));
+$('check-back').addEventListener('click', () => trail.back(() => showView('record')));
+$('check-say').addEventListener('click', () => {
+  if (busy) return;
+  const { gaps } = drawGaps();
+  amendTarget = { type: 'check' };
+  renderMopDirections(false);
+  answerMode = true;
+  showQuestions(gaps.map((g) => g.label), true);
+  $('more-title').textContent = gaps.length ? 'Say what’s missing' : 'Say more';
+  moreText.placeholder = 'For example: his name is Bruce, and it’s 1 mL by mouth.';
+  $('more-go').textContent = 'Add to the form';
+  addMoreInfo(true);
+});
+// What they said goes on the end of the dictation, so the plan has it too, and fills in the form.
+async function checkSaid(extra, qs) {
+  const before = readCheck();
+  const text = appendSegment(checkForm.text, extra).trim();
+  busy = true;
+  try {
+    setTranscript(text);
+    await fillCheck(text, before, `The newest words are "${extra}".${qs && qs.length ? ` They answer these questions, by number if numbers are given: ${numbered(qs).replace(/\n/g, '; ')}` : ''}`);
+  } catch {
+    showView('check'); // stopped: the form as it was
+  } finally {
+    busy = false;
+    updateCreateState();
+  }
+}
+async function createChecked() {
+  if (busy) return;
+  const { gaps, boxes } = drawGaps();
+  if (gaps.length) {
+    $('check-msg').textContent = `Still to answer: ${gaps[0].label}${gaps.length > 1 ? `, and ${gaps.length - 1} more` : ''}.`;
+    boxes[0].scrollIntoView({ block: 'center' });
+    const box = boxes[0].querySelector('input:not([type="hidden"]), select, textarea');
+    if (box) box.focus({ preventScroll: true });
+    return;
+  }
+  checkForm.answers = readCheck();
+  checkForm.note = '';
+  busy = true;
+  try {
+    await writePlan(checkForm.text, checkForm.answers);
+  } catch (e) {
+    showView('check');
+    $('check-note').hidden = true;
+    $('check-msg').textContent = e && e.code === 'cancelled' ? 'Stopped. Your answers are still here.' : friendly(e);
+  } finally {
+    busy = false;
+    updateCreateState();
+  }
+}
+$('check-go').addEventListener('click', createChecked);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.body.dataset.view === 'check' && !document.querySelector('dialog[open]')) {
+    e.preventDefault();
+    createChecked();
+  }
+});
 
 els.care.addEventListener('click', openCare);
 $('discharge-btn').addEventListener('click', openCare);
@@ -4965,6 +5200,7 @@ function snapshot(name) {
   if (name === 'note' && notes.length) return { view: 'note', notes, example: isExample, plain: els.plain.value, more };
   if ((name === 'care' || name === 'edit') && careSheet) return { view: 'care', care: { sheet: careSheet, from: careFrom }, savedId, notes: careFrom === 'note' ? notes : null, more };
   if (name === 'doc' && currentDoc) return { view: 'doc', doc: currentDoc, more };
+  if (name === 'check' && checkForm) return { view: 'check', check: { ...checkForm, answers: readCheck() } };
   if (name === 'polish') return { view: 'polish', text: $('polish-out').value, stamps: polishStamps };
   return null;
 }
@@ -5001,7 +5237,11 @@ function restoreOpen(s) {
       savedId = s.savedId || null;
       showCare(normaliseCareSheet(s.care.sheet, null), s.care.from === 'note' && !(s.notes && s.notes.length) ? 'record' : s.care.from, '', true);
     } else if (s.view === 'doc') showDoc(keepCage(s.doc.d, normaliseDocFor(s.doc.kind, s.doc.d)), s.doc.kind);
-    else if (s.view === 'polish') showPolish(String(s.text || ''), s.stamps || {});
+    else if (s.view === 'check') {
+      if (els.transcript.value.trim() !== s.check.text) setTranscript(s.check.text);
+      checkForm = { text: String(s.check.text || ''), answers: cleanCheck(s.check.answers), note: String(s.check.note || '') };
+      openCheck();
+    } else if (s.view === 'polish') showPolish(String(s.text || ''), s.stamps || {});
     pendingMore = s.more || '';
   } catch (e) {
     console.error('Couldn’t put back what was on screen', e);
@@ -5034,14 +5274,19 @@ trail.start(document.body.dataset.view);
 let rxBox = null;
 // Function declarations here, not consts: a refresh can draw a plan before this part of the file has run.
 function medText(m) {
-  return [m.name, ...medWords(m)].join(', ');
+  return [m.name, ...medWords(m, { short: true })].join(', ');
 }
 // The medicines as the table they were typed into: the same columns for every one, long words wrapped, nothing reworded.
 // On a phone each medicine is a small card with the same lines in the same order.
 function medTable(meds) {
   return el('table', { class: 'med-table' }, [
     el('thead', {}, [el('tr', {}, MED_COLS.map(([k, h]) => el('th', { scope: 'col', class: `mt-${k}`, text: h })))]),
-    el('tbody', {}, meds.map((m) => el('tr', {}, MED_COLS.map(([k, h]) => el(k === 'name' ? 'th' : 'td', { ...(k === 'name' ? { scope: 'row' } : {}), class: `mt-${k}`, 'data-label': h, text: m[k] || '-' }))))),
+    el('tbody', {}, meds.map((m) => el('tr', {}, MED_COLS.map(([k, h]) => {
+      // How much to give and how it goes in can't be guessed at, so a gap there says so.
+      const missing = !m[k] && (k === 'qty' || k === 'how');
+      const said = k === 'how' ? routeWords(m.how) : m[k];
+      return el(k === 'name' ? 'th' : 'td', { ...(k === 'name' ? { scope: 'row' } : {}), class: `mt-${k}${missing ? ' mt-missing' : ''}`, 'data-label': h }, [el('span', { text: said || (missing ? 'Not recorded' : '-') })]);
+    })))),
   ]);
 }
 
@@ -5547,7 +5792,7 @@ $('retry-dlg').addEventListener('close', async () => {
           careSheet = keep.careSheet;
           madeFrom.carer = keep.carer;
         }
-      } else if (view === 'care') await createCarePlan(madeFrom.carer?.text?.trim() || text);
+      } else if (view === 'care') await writePlan(madeFrom.carer?.text?.trim() || text, madeFrom.carer?.checked);
       else await createNote();
     });
   } catch (e) {
@@ -5710,8 +5955,8 @@ function pointAt(target) {
   setTimeout(() => target.classList.remove('point-at'), 4000);
 }
 // A made-up plan to show a change on, so nobody's own plan is opened or altered. Not kept in Recent unless it's changed.
-function openExample() {
-  showCare(newlyMade(normaliseCareSheet(EXAMPLE_CARER_PLAN, SOURCE_IDS())), 'example', 'This is an example, to show you what’s new. It isn’t a real animal.');
+function openExample(medications = null) {
+  showCare(newlyMade(normaliseCareSheet({ ...EXAMPLE_CARER_PLAN, ...(medications ? { medications } : {}) }, SOURCE_IDS())), 'example', 'This is an example, to show you what’s new. It isn’t a real animal.');
   return $('care-sheet');
 }
 // Some changes only show for vets: switch, and offer the way back.
@@ -5781,6 +6026,14 @@ const GO_TO = {
     if (area) area.open = true;
     pointAt(area);
   }),
+  // The example in the quick check, unless they've words of their own in the box: those are never touched.
+  check: () => {
+    frontPage('carer');
+    if (els.transcript.value.trim() && !isExampleText()) return pointAt(els.create);
+    loadExample(settings.role === 'vet' ? EXAMPLE_VET_PLAN_DICTATION : EXAMPLE_JOEY_CARER_DICTATION);
+    createNote();
+  },
+  qty: () => pointAt(openExample([{ name: 'Example medicine 5 mg/mL', qty: '0.3 mL', how: 'INJ SC', how_often: 'x1 a day', how_long: '5', vet: 'Y', clinic: 'Example Vet Clinic' }]).querySelector('.med-table')),
   privacy: () => $('privacy-dlg').showModal(),
 };
 function goTo(item) {

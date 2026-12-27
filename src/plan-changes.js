@@ -4,7 +4,7 @@
 const norm = (x) => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** A fingerprint of the medications: same medicines, doses, timing and length give the same text. */
-export const medsKey = (meds = []) => JSON.stringify((meds || []).map((m) => [m.name, m.how, m.how_often, m.how_long].map(norm)));
+export const medsKey = (meds = []) => JSON.stringify((meds || []).map((m) => [m.name, m.qty, m.how, m.how_often, m.how_long].map(norm)));
 
 export const PARTS = [
   ['summary', 'Summary'],

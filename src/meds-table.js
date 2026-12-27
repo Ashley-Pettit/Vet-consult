@@ -4,7 +4,8 @@
 /** The table's columns, in order: [key, heading]. */
 export const MED_COLS = [
   ['name', 'Medication (mg, g etc)'],
-  ['how', 'How'],
+  ['qty', 'Quantity each time'],
+  ['how', 'Route (how it’s given)'],
   ['how_often', 'How often'],
   ['how_long', 'How many days'],
   ['vet', 'Vet (Y/N)'],
@@ -17,6 +18,18 @@ export const MED_CHOICES = {
   how_often: ['x1 a day', 'x2 a day', 'x3 a day'],
   how_long: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
 };
+
+// The routes as a carer reads them. The short form is what's picked and kept; the plan and printouts spell it out.
+const ROUTES = {
+  Oral: 'By mouth (oral)',
+  'INJ SC': 'Injection under the skin (subcut)',
+  'INJ IM': 'Injection into the muscle (IM)',
+  'INJ SC OR IM': 'Injection under the skin (subcut) or into the muscle (IM)',
+  IV: 'Injection into a vein (IV)',
+};
+export const routeWords = (how) => ROUTES[how] || how || '';
+/** A pick-list's words: the short form Linda asked for, with its plain meaning. */
+export const CHOICE_LABELS = { Oral: 'Oral (by mouth)', 'INJ SC': 'INJ SC (subcut)', 'INJ IM': 'INJ IM (muscle)', 'INJ SC OR IM': 'INJ SC OR IM', IV: 'IV (vein)' };
 
 const text = (v, max) => (v == null || typeof v === 'object' ? '' : String(v).trim().slice(0, max));
 
@@ -42,6 +55,8 @@ const HOW = [
   ['IV', new RegExp(`^${INJ}(?:iv|i\\/v|intravenous(?:ly)?|into (?:the |a )?vein)(?: inj(?:ection)?)?$`)],
 ];
 function sameHow(v) {
+  const spelt = Object.keys(ROUTES).find((k) => plain(ROUTES[k]) === plain(v));
+  if (spelt) return spelt;
   const hit = HOW.find(([, re]) => re.test(plain(v)));
   return hit ? hit[0] : v;
 }
@@ -59,12 +74,27 @@ function sameDays(v) {
   return m && Number(m[1]) > 0 ? String(Number(m[1])) : v;
 }
 
+// How much to give each time has its own column. Written after the name ("Panadol 1 mL") or before the route ("0.4 mL
+// by mouth"), as it was before 27 December 2026, it moves there word for word. A strength ("1.5 mg/mL") stays put.
+const AMOUNT = '(?:(?:\\d+(?:\\.\\d+)?(?:\\s*(?:-|to)\\s*\\d+(?:\\.\\d+)?)?|\\d+/\\d+|[½¼¾]|half(?:\\s+an?)?|(?:a\\s+)?quarter(?:\\s+(?:of\\s+)?an?)?|one|two|three)\\s*(?:mls?|mils?|millilitres?|tab(?:let)?s?|cap(?:sule)?s?|drops?|sachets?|puffs?|scoops?))';
+const AFTER_NAME = new RegExp(`^(.*?[a-z)\\d].*?)[\\s,]+(${AMOUNT})$`, 'i');
+const BEFORE_HOW = new RegExp(`^(${AMOUNT})[\\s,]+(.+)$`, 'i');
+function ownQty(m) {
+  if (m.qty) return m;
+  const n = m.name.match(AFTER_NAME);
+  if (n && !/(?:\/|\bper|\bin)$/i.test(n[1])) return { ...m, name: n[1], qty: n[2] };
+  const h = m.how.match(BEFORE_HOW);
+  return h ? { ...m, qty: h[1], how: h[2] } : m;
+}
+
 /** One medicine in the table's shape. */
 export function cleanMed(raw) {
-  const m = raw && typeof raw === 'object' ? raw : {};
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const m = { ...r, ...ownQty({ name: text(r.name, 120), qty: text(r.qty, 80), how: text(r.how, 300) }) };
   return {
-    name: text(m.name, 120),
-    how: sameHow(text(m.how, 300)),
+    name: m.name,
+    qty: m.qty,
+    how: sameHow(m.how),
     how_often: sameOften(text(m.how_often, 160)),
     how_long: sameDays(text(m.how_long, 120)),
     vet: vetYN(m.vet),
@@ -111,7 +141,7 @@ function nameAsSaid(name, words) {
 export function asSaid(med, said = '') {
   const words = String(said).toLowerCase().replace(/\s+/g, ' ');
   const strip = (v) => ADDED.reduce((t, re) => t.replace(re, (hit) => (words.includes(plain(hit).replace(/^[^a-z0-9]+/, '')) ? hit : '')), v || '').replace(/^[\s,;.]+|[\s,;]+$/g, '');
-  return cleanMed({ ...med, name: nameAsSaid(med.name, words) || med.name, how: strip(med.how), how_often: strip(med.how_often), how_long: strip(med.how_long) });
+  return cleanMed({ ...med, name: nameAsSaid(med.name, words) || med.name, qty: strip(med.qty), how: strip(med.how), how_often: strip(med.how_often), how_long: strip(med.how_long) });
 }
 
 /**
@@ -130,12 +160,13 @@ export function planMeds(sheet) {
   return { meds, clinic: meds.length ? '' : clinic, tips: list.filter((m) => text(m.tip, 300)).map((m) => `${text(m.name, 120)}: ${text(m.tip, 300)}`) };
 }
 
-/** How, how often and how many days as words, for text messages and prescriptions: ["Oral", "x1 a day", "for 5 days"]. */
-export function medWords(m) {
+/** How much, the route, how often and how many days as words, for text messages and prescriptions: ["1 mL", "By mouth
+ * (oral)", "x1 a day", "for 5 days"]. `short` keeps the route's short form, for vets. */
+export function medWords(m, { short = false } = {}) {
   const days = /^\d+$/.test(m.how_long || '') ? `for ${m.how_long} ${m.how_long === '1' ? 'day' : 'days'}` : m.how_long;
-  return [m.how, m.how_often, days].filter(Boolean).map((x) => String(x).replace(/\.$/, ''));
+  return [m.qty, short ? m.how : routeWords(m.how), m.how_often, days].filter(Boolean).map((x) => String(x).replace(/\.$/, ''));
 }
-/** One medicine on one line, the same way every time: "Previcox: Oral, x1 a day, for 5 days (vet: Y, TVS Warragul)". */
+/** One medicine on one line, the same way every time: "Previcox: 1 tablet, By mouth (oral), x1 a day, for 5 days (vet: Y, TVS Warragul)". */
 export function medLine(m) {
   const from = [m.vet && `vet: ${m.vet}`, m.clinic].filter(Boolean).join(', ');
   const what = medWords(m).join(', ');

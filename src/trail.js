@@ -9,7 +9,7 @@
 //   only show the same screen again.
 
 // Screens that give way to whatever comes next, so Back never returns to them.
-const PASSING = new Set(['working', 'edit']);
+const PASSING = new Set(['working', 'edit', 'check']);
 
 /**
  * describe(view): what's on that screen, to find it again: { made, saved, ready, tab }.
