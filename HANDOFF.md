@@ -42,7 +42,7 @@ Both copies share the same site, so settings, sign-in and drafts carry across wh
 
 ### In a Claude Code cloud container
 
-- The network policy blocks the proxy (`care-scribe-proxy.ashley-98e.workers.dev`), so baking and `scripts/qa/run.mjs` only work after Ash adds it under Allowed domains.
+- Baking and `scripts/qa/run.mjs` need the proxy (`care-scribe-proxy.ashley-98e.workers.dev`), which the network policy has blocked before. It was reachable on 27 December 2026: a bare `curl` that answers `forbidden_origin` means it is. If it's blocked, ask Ash to add it under Allowed domains.
 - The project's Playwright 1.48.2 looks for `chromium-1140`. Point it at the preinstalled browser before replay or e2e:
   `mkdir -p /opt/pw-browsers/chromium-1140/chrome-linux && ln -sf /opt/pw-browsers/chromium /opt/pw-browsers/chromium-1140/chrome-linux/chrome`
 
@@ -143,7 +143,7 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
 - **Sources:** a wildlife plan shows one, the chosen state's code of practice (`codes` in `src/region.js`; Queensland koalas have their own). The wider library still grounds the plan (`c.sources` is kept), it just isn't listed.
 - **Daily tick sheet (Word, PDF, fridge print):** no vet help or emergency boxes, no Initials row. The feeding chart keeps both. Word's blue double underlines came from double spaces it saw as grammar mistakes, so printouts are now marked "don't check" throughout.
 - **Vet mode:** a "!" on SOAP notes explains S, O, A and P. The prescribing box is folded away unless a vet is signed in.
-- **Not tested:** a live AI reply. The new rules were checked with made-up replies only, as the container has no Claude sign-in.
+- **Checked with a live AI reply** on beta, 27 December (one koala plan, Carer, VIC): title, table, blanks and source were right. It wrote "Panadol (paracetamol)" for "Panadol", so `asSaid` now also takes the AI's extra names and reasons off a medicine's name, and keeps which product it is ("Metacam (cat)"). **Not tested:** the printout in Microsoft Word itself.
 
 ## Department records (Plans → Records)
 

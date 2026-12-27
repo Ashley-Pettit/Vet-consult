@@ -5,6 +5,7 @@ import {
   buildCarerPlanPrompt, buildCareSheetPrompt, normaliseCareSheet, careSheetText, normaliseNote,
   EXAMPLE_CARE_SHEET, EXAMPLE_CARER_PLAN, EXAMPLE_FOSTER_PLAN, EXAMPLE_CARER_DICTATION,
 } from '../../src/note.js';
+import { asSaid } from '../../src/meds-table.js';
 
 test('source library: unique ids, https links, Victoria first in the prompt, no dose figures', () => {
   const ids = SOURCES.map((s) => s.id);
@@ -305,4 +306,26 @@ test('bird flu sources: each state has its own, and the built-in examples leave 
   assert.ok(ids('sick magpie').includes('qld-h5-current-situation'));
   assert.ok(!ids('sick magpie').includes('agvic-h5-guidance-vets-rehabilitators'));
   setRegion('vic');
+});
+
+test('medicine names from the AI: its extra names and reasons come off, what the person said stays', () => {
+  const name = (n, said) => asSaid({ name: n, how: 'Oral', how_often: 'x1 a day', how_long: '3', vet: 'Y', clinic: '' }, said).name;
+  const bruce = 'Panadol 1 mL oral twice a day for 3 days from Inverloch Vet Clinic. Previcox oral x 1 pd x 5 days from TVS Warragul.';
+  // A live reply on 27 December 2026 wrote the first one for "Panadol 1 mL".
+  assert.equal(name('Panadol (paracetamol) 1 mL', bruce), 'Panadol 1 mL');
+  assert.equal(name('Panadol (paracetamol) for pain relief', bruce), 'Panadol');
+  assert.equal(name('Previcox (firocoxib)', bruce), 'Previcox');
+  assert.equal(name('Antibiotic (after the cat attack)', EXAMPLE_CARER_DICTATION), 'Antibiotic');
+  assert.equal(name('Doxycycline (antibiotic for cat flu)', 'mild cat flu, doxycycline once a day'), 'Doxycycline');
+  // Which product it is stays: the cat and dog strengths differ. So does anything with a number in it.
+  assert.equal(name('Metacam (cat) 0.4 mL', 'the cat Metacam 0.4 mL by mouth'), 'Metacam (cat) 0.4 mL');
+  assert.equal(name('Metacam (oral liquid for cats)', 'cat Metacam once a day'), 'Metacam (oral liquid for cats)');
+  assert.equal(name('Panadol (children\'s)', 'children\'s Panadol 1 mL'), 'Panadol (children\'s)');
+  assert.equal(name('Previcox (57 mg)', bruce), 'Previcox (57 mg)');
+  // The name that was used wins, and a medicine that was named is never lost.
+  assert.equal(name('Meloxicam (Metacam) 0.4 mL', 'Metacam 0.4 mL once a day'), 'Metacam 0.4 mL');
+  assert.equal(name('Antibiotic eye drops (chloramphenicol)', 'chloramphenicol eye drops twice a day'), 'Antibiotic eye drops (chloramphenicol)');
+  assert.equal(name('Chloramphenicol eye ointment, both eyes', 'chloramphenicol eye ointment in both eyes'), 'Chloramphenicol eye ointment, both eyes');
+  // Typed with its brackets: left exactly as typed.
+  assert.equal(name('Panadol (paracetamol)', 'Panadol (paracetamol) 1 mL twice a day'), 'Panadol (paracetamol)');
 });

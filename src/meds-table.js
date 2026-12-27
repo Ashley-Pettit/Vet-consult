@@ -72,22 +72,48 @@ export function cleanMed(raw) {
   };
 }
 
-// Wording the AI likes to add to a medicine, whatever it's told: what it's for in brackets, "as dispensed by the
-// clinic", "finish the whole course". In a new plan it comes off unless the person really said it.
+// Wording the AI likes to add to a medicine, whatever it's told: "as dispensed by the clinic", "finish the whole
+// course". In a new plan it comes off unless the person really said it. The name has its own rules, below.
 const ADDED = [
   /,?\s*(?:\bin\s+)?(?:\bthe\s+)?\b(?:dispensed\s+)?(?:amount|dose)\s+(?:that\s+)?(?:the|your)\s+(?:clinic|vet)\s+(?:dispensed|gave\s+you|gave|supplied)\b/gi,
   /,?\s*\bas\s+(?:dispensed|directed|prescribed)(?:\s+by\s+(?:the|your)\s+(?:clinic|vet))?\b/gi,
   /[.,;]?\s*\b(?:finish(?:ing)?|complet(?:e|ing))\s+(?:the\s+)?(?:whole\s+|full\s+|entire\s+)?course\b[^.]*\.?/gi,
 ];
+const firstWord = (name) => (String(name).toLowerCase().match(/[a-z][a-z-]{3,}/) || [''])[0];
+
+// Which product it is. "The cat Metacam" has to stay "Metacam (cat)": the cat and dog strengths differ.
+const PRODUCT = /^(?:cat|feline|dog|canine|horse|equine|child|children|infant|baby|kid|adult|paediatric|pediatric|strength|liquid|suspension|syrup|tablet|capsule|paste|powder|drop|ointment|cream|gel|spray|injection)$/;
+// What it's for, which the table doesn't say.
+const PURPOSE = /\b(?:for|after|against|pain|relief|painkiller|antibiotics?|anti-?\s?inflammator(?:y|ies)|infections?|sedati(?:on|ve)|worm(?:s|er|ing)?|mange|treat(?:s|ment)?|prevents?)\b/i;
+const ATTACK = /\b(?:cat|dog)\s+(?:flu|attack|bite|scratch)\w*/gi;
+/** The name the person used, without the AI's extras: its other name ("Panadol (paracetamol)") or what it's for. */
+function nameAsSaid(name, words) {
+  const one = (w) => w.replace(/s$/, '');
+  const tokens = (words.match(/[a-z0-9]+/g) || []).map(one);
+  const parts = (v) => (v.toLowerCase().match(/[a-z]{3,}/g) || []).map(one);
+  const wasSaid = (v) => parts(v).length > 0 && parts(v).every((w) => tokens.includes(w));
+  // Words said right beside the medicine. If its name isn't in the words (misheard, say), any of them count.
+  const at = tokens.flatMap((w, i) => (w === one(firstWord(name)) ? [i] : []));
+  const beside = at.length ? at.flatMap((i) => tokens.slice(Math.max(0, i - 4), i + 5)) : tokens;
+  const product = (v) => parts(v.replace(ATTACK, ' ')).some((w) => PRODUCT.test(w) && beside.includes(w));
+  const known = parts(name.replace(/\([^()]*\)/g, ' ')).some((w) => tokens.includes(w));
+  let out = name.replace(/\s*\(([^()\d]*)\)/g, (hit, inner) => {
+    if (words.includes(`(${inner.toLowerCase()})`) || product(inner)) return hit;
+    return wasSaid(inner) && !(known && PURPOSE.test(inner)) ? hit : '';
+  });
+  // "Metacam" said, "Meloxicam (Metacam)" written: back to the name that was used.
+  const swapped = known ? null : out.match(/^[^()\d]*\(([^()\d]+)\)(.*)$/);
+  if (swapped && wasSaid(swapped[1]) && !PURPOSE.test(swapped[1])) out = swapped[1].charAt(0).toUpperCase() + swapped[1].slice(1) + swapped[2];
+  out = out.replace(/\s+for\s+[^()\d]+$/i, (hit) => (wasSaid(hit) || product(hit) ? hit : ''));
+  return out.replace(/\s+/g, ' ').trim();
+}
 /** A medicine from the AI, back to what was said. `said` is the person's own words. */
 export function asSaid(med, said = '') {
   const words = String(said).toLowerCase().replace(/\s+/g, ' ');
   const strip = (v) => ADDED.reduce((t, re) => t.replace(re, (hit) => (words.includes(plain(hit).replace(/^[^a-z0-9]+/, '')) ? hit : '')), v || '').replace(/^[\s,;.]+|[\s,;]+$/g, '');
-  const name = med.name.replace(/\s*\(([^()\d]*)\)\s*$/, (hit, inner) => (words.includes(`(${inner.toLowerCase()})`) ? hit : '')).trim();
-  return cleanMed({ ...med, name: name || med.name, how: strip(med.how), how_often: strip(med.how_often), how_long: strip(med.how_long) });
+  return cleanMed({ ...med, name: nameAsSaid(med.name, words) || med.name, how: strip(med.how), how_often: strip(med.how_often), how_long: strip(med.how_long) });
 }
 
-const firstWord = (name) => (String(name).toLowerCase().match(/[a-z][a-z-]{3,}/) || [''])[0];
 /**
  * A plan's medicines. Plans from before 27 December 2026 had one vet clinic for the whole plan and a tip for each
  * medicine. The clinic goes to the medicine it names ("TVS Warragul - Previcox"), or to every medicine not marked N;
