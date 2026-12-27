@@ -3,7 +3,7 @@ import { Dictation, speechErrorMessage } from './speech.js';
 import { resolveProvider, friendly, AiError, onUsage } from './ai.js';
 import { withBaked, loadBaked } from './baked.js';
 import { UPDATES, HOME_EXAMPLES } from './whats-new.js';
-import { NOT_KNOWN, FROM_PHOTO, USUAL_CARE, NO_NAME, NOT_WEIGHED, EXAMPLE_FORMS, buildCheckPrompt, checkGaps, checkedWords, cleanCheck, withChecked } from './plan-check.js';
+import { NOT_KNOWN, FROM_PHOTO, USUAL_CARE, NO_NAME, NOT_WEIGHED, EXAMPLE_FORMS, buildCheckPrompt, checkGaps, checkedWords, cleanCheck, onlySaid, withChecked } from './plan-check.js';
 import { withTemplate, withLiveRules, loadTemplates } from './templates.js';
 import { readDocument, DocError, MAX_DOCS, DOC_ACCEPT } from './docs.js';
 import { store } from './storage.js';
@@ -3141,8 +3141,8 @@ async function fillCheck(text, before = null, newest = '') {
         await ensureProvider();
         return askJson(prompt, signal);
       }), 'Usually 5 to 10 seconds');
-    const raw = extractJson(reply);
-    answers = cleanCheck({ ...raw, medications: (Array.isArray(raw.medications) ? raw.medications : []).map((m) => asSaid(m, text)) });
+    const raw = onlySaid(extractJson(reply), text, before);
+    answers = cleanCheck({ ...raw, medications: raw.medications.map((m) => asSaid(m, text)) });
     // Anything already checked stays, even if the reply left it out.
     if (before) {
       for (const k of ['species', 'age', 'sex', 'name', 'weight', 'condition', 'care']) answers[k] ||= before[k];

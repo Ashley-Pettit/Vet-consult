@@ -163,6 +163,8 @@ Asked for in her emails of 26 December. She reviews the wording, so check with A
   quantity, route, how often, how many days) and care needs. "Not known", "No name yet", "Not weighed", "No medications" and
   "Usual care for this animal" are answers. Species and condition have to be filled in; with a photo attached, the species
   can be "Work it out from the photo".
+- **"Not known" from the AI only counts if the words say it** (`onlySaid`): in a live test it marked a joey "No name yet" when
+  no name was mentioned, so nobody would have been asked. The same goes for "no medications".
 - **What's confirmed is put into the plan by the app** (`withChecked`): the title details and the medicines, word for word.
   Not known is left blank there, and a blank quantity or route shows as "Not recorded".
 - **Say the rest** adds to the dictation and fills the form again; anything already checked stays. If the fast call fails,
